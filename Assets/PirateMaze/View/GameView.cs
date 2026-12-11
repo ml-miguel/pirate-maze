@@ -162,7 +162,7 @@ namespace PirateMaze.View
 
             if (pirateView != null)
             {
-                ModelLibrary.SpawnFitted(pirateView.transform, "hat", new Vector3(0f, 1.42f, 0f), 0.6f, false, 180f);
+                ModelLibrary.AttachToBone(pirateView, "Head", "hat", 0.62f, 0f);
             }
             else
             {
@@ -272,6 +272,16 @@ namespace PirateMaze.View
                             new Vector3(0f, 0.3f, 0f),
                             new Vector3(0.7f, 0.5f, 0.55f),
                             _chestMaterial);
+                    }
+                    else
+                    {
+                        ModelLibrary.SpawnFitted(
+                            chestRoot.transform,
+                            "chest_lid",
+                            new Vector3(0f, 0.42f, 0f),
+                            0.72f,
+                            true,
+                            0f);
                     }
 
                     _pickupViews.Add(chestRoot.transform);

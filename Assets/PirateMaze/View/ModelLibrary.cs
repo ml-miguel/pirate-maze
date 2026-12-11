@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace PirateMaze.View
@@ -10,6 +11,14 @@ namespace PirateMaze.View
     internal static class ModelLibrary
     {
         private static Shader _urpLit;
+
+        private static readonly string[] IdleStates =
+        {
+            "rig_Anim,Idle",
+            "Idle",
+            "idle",
+            "Idle 0"
+        };
 
         public static GameObject Prefab(string name)
         {
@@ -27,7 +36,7 @@ namespace PirateMaze.View
             GameObject prefab = Prefab(prefabName);
             if (prefab == null) return null;
 
-            GameObject instance = Object.Instantiate(prefab, parent, false);
+            GameObject instance = UnityEngine.Object.Instantiate(prefab, parent, false);
             instance.name = prefabName;
             instance.transform.localPosition = Vector3.zero;
             instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
@@ -49,8 +58,102 @@ namespace PirateMaze.View
             instance.transform.localPosition = localPosition + new Vector3(-center.x, -bottom.y, -center.z);
 
             EnsureUrpMaterials(instance);
+            PlayIdle(instance);
 
             return instance;
+        }
+
+        /// <summary>
+        /// Сажает предмет на кость (шляпу на голову). Масштаб считается от
+        /// размера кости, чтобы вещь не улетела при другом масштабе персонажа.
+        /// </summary>
+        public static GameObject AttachToBone(GameObject modelRoot, string boneName, string prefabName, float worldSize, float yaw)
+        {
+            Transform bone = FindBone(modelRoot, boneName);
+            if (bone == null) return null;
+
+            GameObject prefab = Prefab(prefabName);
+            if (prefab == null) return null;
+
+            GameObject instance = UnityEngine.Object.Instantiate(prefab, bone, false);
+            instance.name = prefabName;
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            instance.transform.localScale = Vector3.one;
+
+            Bounds bounds = WorldBounds(instance);
+            float extent = Mathf.Max(bounds.size.x, bounds.size.z);
+            if (extent < 0.0001f) extent = 1f;
+
+            float parentScale = Mathf.Abs(bone.lossyScale.x);
+            if (parentScale < 0.0001f) parentScale = 1f;
+
+            float scale = worldSize / extent / parentScale;
+            instance.transform.localScale = new Vector3(scale, scale, scale);
+
+            bounds = WorldBounds(instance);
+
+            Vector3 desired = bone.position + Vector3.up * (bounds.size.y * 0.35f);
+            Vector3 delta = desired - bounds.center;
+
+            instance.transform.localPosition += bone.InverseTransformVector(delta);
+
+            EnsureUrpMaterials(instance);
+
+            return instance;
+        }
+
+        public static Bounds WorldBounds(GameObject root)
+        {
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return new Bounds(root.transform.position, Vector3.one * 0.1f);
+
+            Bounds bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+
+            return bounds;
+        }
+
+        /// <summary>
+        /// Анимационные контроллеры из паков запускают что попало (гоблин падал
+        /// замертво), поэтому глушим root motion и включаем покой.
+        /// </summary>
+        private static void PlayIdle(GameObject root)
+        {
+            Animator[] animators = root.GetComponentsInChildren<Animator>();
+            for (int i = 0; i < animators.Length; i++)
+            {
+                Animator animator = animators[i];
+                animator.applyRootMotion = false;
+
+                if (animator.runtimeAnimatorController == null) continue;
+
+                for (int s = 0; s < IdleStates.Length; s++)
+                {
+                    int hash = Animator.StringToHash(IdleStates[s]);
+                    if (!animator.HasState(0, hash)) continue;
+
+                    animator.Play(hash, 0, 0f);
+                    break;
+                }
+            }
+        }
+
+        private static Transform FindBone(GameObject root, string boneName)
+        {
+            Transform[] all = root.GetComponentsInChildren<Transform>(true);
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (string.Equals(all[i].name, boneName, StringComparison.Ordinal)) return all[i];
+            }
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].name.IndexOf(boneName, StringComparison.OrdinalIgnoreCase) >= 0) return all[i];
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -99,17 +202,6 @@ namespace PirateMaze.View
 
                 renderers[i].sharedMaterials = materials;
             }
-        }
-
-        public static Bounds WorldBounds(GameObject root)
-        {
-            Renderer[] renderers = root.GetComponentsInChildren<Renderer>();
-            if (renderers.Length == 0) return new Bounds(root.transform.position, Vector3.one * 0.1f);
-
-            Bounds bounds = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
-
-            return bounds;
         }
     }
 }
