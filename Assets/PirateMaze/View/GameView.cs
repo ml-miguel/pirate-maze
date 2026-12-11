@@ -23,7 +23,11 @@ namespace PirateMaze.View
         public int DeadlineTurns = 42;
 
         [Header("Камера")]
-        public float CameraPitch = 52f;
+        public float CameraPitch = 35f;
+
+        [Header("Пират")]
+        public float HatSize = 0.45f;
+        public float HatLift = 0.55f;
 
         private const float Spacing = 2.6f;
 
@@ -162,7 +166,7 @@ namespace PirateMaze.View
 
             if (pirateView != null)
             {
-                ModelLibrary.AttachToBone(pirateView, "Head", "hat", 0.62f, 0f);
+                ModelLibrary.AttachToBone(pirateView, "Head", "hat", HatSize, 0f, HatLift);
             }
             else
             {
@@ -485,8 +489,15 @@ namespace PirateMaze.View
             _camera.transform.rotation = Quaternion.Euler(CameraPitch, 0f, 0f);
             _camera.transform.position = center - _camera.transform.forward * 45f;
 
+            float pitch = CameraPitch * Mathf.Deg2Rad;
+            float boardHeight = (_maze.Height - 1) * Spacing * Mathf.Sin(pitch) + 2.2f * Mathf.Cos(pitch);
+            float boardWidth = (_maze.Width - 1) * Spacing + 2.2f;
+
+            float sizeForHeight = boardHeight * 0.58f;
+            float sizeForWidth = boardWidth * 0.58f / Mathf.Max(0.2f, _camera.aspect);
+
             _camera.orthographic = true;
-            _camera.orthographicSize = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 0.48f;
+            _camera.orthographicSize = Mathf.Max(sizeForHeight, sizeForWidth);
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.05f, 0.09f, 0.14f);
             _camera.nearClipPlane = 0.1f;

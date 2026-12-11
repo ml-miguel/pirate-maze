@@ -67,7 +67,7 @@ namespace PirateMaze.View
         /// Сажает предмет на кость (шляпу на голову). Масштаб считается от
         /// размера кости, чтобы вещь не улетела при другом масштабе персонажа.
         /// </summary>
-        public static GameObject AttachToBone(GameObject modelRoot, string boneName, string prefabName, float worldSize, float yaw)
+        public static GameObject AttachToBone(GameObject modelRoot, string boneName, string prefabName, float worldSize, float yaw, float lift)
         {
             Transform bone = FindBone(modelRoot, boneName);
             if (bone == null) return null;
@@ -93,7 +93,7 @@ namespace PirateMaze.View
 
             bounds = WorldBounds(instance);
 
-            Vector3 desired = bone.position + Vector3.up * (bounds.size.y * 0.35f);
+            Vector3 desired = bone.position + Vector3.up * (bounds.size.y * lift);
             Vector3 delta = desired - bounds.center;
 
             instance.transform.localPosition += bone.InverseTransformVector(delta);
@@ -134,8 +134,12 @@ namespace PirateMaze.View
                     if (!animator.HasState(0, hash)) continue;
 
                     animator.Play(hash, 0, 0f);
-                    break;
+                    animator.Update(0f);
+                    return;
                 }
+
+                // Покоя не нашлось — лучше замереть в позе покоя, чем играть смерть.
+                animator.enabled = false;
             }
         }
 
