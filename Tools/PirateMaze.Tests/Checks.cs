@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using PirateMaze.Core;
+
+namespace PirateMaze.Tests
+{
+    internal static class Checks
+    {
+        private static int _failed;
+
+        public static int RunAll()
+        {
+            _failed = 0;
+
+            Check("генератор: все комнаты достижимы", AllRoomsReachable);
+            Check("генератор: корабль стоит на краю карты", ShipOnBorder);
+            Check("генератор: число циклов соответствует настройке", CycleRankMatches);
+            Check("генератор: одинаковый seed даёт одинаковый лабиринт", Deterministic);
+            Check("генератор: ratio=0 даёт дерево без циклов", TreeHasNoCycles);
+
+            Check("движение: нельзя пройти сквозь стену", CannotWalkThroughWalls);
+
+            Check("давление: корабль уплывает на дедлайне", ShipLeavesOnDeadline);
+            Check("давление: успел на корабль — добыча сохранена", BoardedKeepsLoot);
+            Check("прилив: корабль не тонет никогда", ShipNeverFloods);
+            Check("прилив: на первом уровне тонут самые дальние комнаты", DeepFloodsFirst);
+
+            Check("бой: пират 1 уровня бьёт монстра 1 уровня", PlayerBeatsSameLevel);
+            Check("баланс: два боя подряд почти всегда переживаются", TwoFightsSafe);
+            Check("баланс: пять боёв подряд чаще всего заканчиваются смертью", FiveFightsLethal);
+
+            return _failed;
+        }
+
+        private static void Check(string name, Func<string> body)
+        {
+            try
+            {
+                string note = body();
+                string suffix = string.IsNullOrEmpty(note) ? string.Empty : "   [" + note + "]";
+                Console.WriteLine("  OK   " + name + suffix);
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.WriteLine("  FAIL " + name + " -> " + ex.Message);
+            }
+        }
+
+        // ---------- генератор ----------
+
+        private static string AllRoomsReachable()
+        {
+            for (int seed = 1; seed <= 200; seed++)
+            {
+                var config = new MazeGenConfig(4 + seed % 5, 3 + seed % 4, seed, 0.2f);
+                Maze maze = MazeGenerator.Generate(config);
+
+                if (!maze.IsConnected()) throw new Exception("seed " + seed + ": граф несвязен");
+
+                for (int i = 0; i < maze.DistanceFromShip.Length; i++)
+                {
+                    if (maze.DistanceFromShip[i] < 0)
+                        throw new Exception("seed " + seed + ": комната " + i + " недостижима");
+                }
+            }
+            return "200 лабиринтов";
+        }
+
+        private static string ShipOnBorder()
+        {
+            for (int seed = 1; seed <= 100; seed++)
+            {
+                Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, seed, 0.2f));
+                GridPos p = maze.Rooms[maze.ShipRoom];
+                bool onBorder = p.X == 0 || p.Y == 0 || p.X == maze.Width - 1 || p.Y == maze.Height - 1;
+                if (!onBorder) throw new Exception("seed " + seed + ": корабль в центре карты");
+            }
+            return "100 лабиринтов";
+        }
+
+        private static string CycleRankMatches()
+        {
+            for (int seed = 1; seed <= 50; seed++)
+            {
+                Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, seed, 0.2f));
+                int expected = (int)Math.Round((maze.RoomCount - 1) * 0.2);
+                if (maze.CycleRank != expected)
+                    throw new Exception("seed " + seed + ": циклов " + maze.CycleRank + ", ждали " + expected);
+            }
+            return "6x5, ratio 0.2 -> 6 циклов";
+        }
+
+        private static string Deterministic()
+        {
+            Maze a = MazeGenerator.Generate(new MazeGenConfig(7, 5, 42, 0.25f));
+            Maze b = MazeGenerator.Generate(new MazeGenConfig(7, 5, 42, 0.25f));
+
+            if (a.ShipRoom != b.ShipRoom) throw new Exception("разные комнаты корабля");
+            if (a.Edges.Count != b.Edges.Count) throw new Exception("разное число рёбер");
+
+            for (int i = 0; i < a.Edges.Count; i++)
+            {
+                if (a.Edges[i].A != b.Edges[i].A || a.Edges[i].B != b.Edges[i].B)
+                    throw new Exception("ребро " + i + " отличается");
+            }
+            return "seed 42";
+        }
+
+        private static string TreeHasNoCycles()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, 7, 0f));
+            if (maze.CycleRank != 0) throw new Exception("циклов " + maze.CycleRank + " вместо 0");
+            return "E = V - 1";
+        }
+
+        // ---------- движение ----------
+
+        private static string CannotWalkThroughWalls()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(5, 4, 3, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(999), 100);
+
+            int far = -1;
+            for (int i = 0; i < maze.RoomCount; i++)
+            {
+                if (!maze.AreLinked(run.PlayerRoom, i))
+                {
+                    far = i;
+                    break;
+                }
+            }
+            if (far < 0) throw new Exception("не нашли комнату без прохода");
+
+            if (run.TryMove(far)) throw new Exception("пират прошёл сквозь стену");
+            return "стена держит";
+        }
+
+        // ---------- давление ----------
+
+        private static string ShipLeavesOnDeadline()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, 11, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(maze.MaxDistance + 3), 200);
+
+            WalkDeeper(run, maze);
+            if (run.Over) throw new Exception("вылазка кончилась слишком рано");
+
+            int a = run.PlayerRoom;
+            int b = NonShipNeighbour(maze, a);
+
+            int guard = 0;
+            while (!run.Over && guard++ < 500)
+            {
+                run.TryMove(b);
+                if (run.Over) break;
+                run.TryMove(a);
+            }
+
+            if (!run.Over) throw new Exception("корабль не уплыл");
+            if (run.AtShip) throw new Exception("пират оказался на корабле");
+            if (run.OverReason != "ship-left") throw new Exception("причина: " + run.OverReason);
+
+            return "ход " + run.Turn + ", причина " + run.OverReason;
+        }
+
+        private static string BoardedKeepsLoot()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(5, 4, 21, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(2), 100);
+
+            run.AddLoot(50);
+            int neighbour = maze.Links(run.PlayerRoom)[0];
+            if (!run.TryMove(neighbour)) throw new Exception("первый ход не принят");
+            run.AddLoot(30);
+
+            if (!run.TryMove(maze.ShipRoom)) throw new Exception("обратный ход не принят");
+
+            if (!run.Over) throw new Exception("на дедлайне вылазка не закончилась");
+            if (!run.AtShip) throw new Exception("пират не на корабле");
+            if (run.BankedLoot != 80) throw new Exception("на корабле " + run.BankedLoot + " вместо 80");
+            if (run.Loot != 0) throw new Exception("остался незабанкованный лут");
+
+            return "80 монет на корабле";
+        }
+
+        private static string ShipNeverFloods()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(5, 4, 5, 0.2f));
+            var pressure = new TidePressure(1, maze.MaxDistance + 2);
+            var run = new RunSession(maze, pressure, 500);
+
+            int guard = 0;
+            while (!run.Over && guard++ < 200)
+            {
+                if (pressure.IsFlooded(run, maze.ShipRoom)) throw new Exception("корабль затопило");
+
+                int next = TryFirstEnterable(run, maze, pressure);
+                if (next < 0)
+                {
+                    // заперт водой: пережидаем — прилив всё равно догонит
+                    run.Wait();
+                    continue;
+                }
+                run.TryMove(next);
+            }
+
+            if (!run.Over) throw new Exception("прилив не закончил вылазку за " + guard + " ходов");
+            if (pressure.IsFlooded(run, maze.ShipRoom)) throw new Exception("корабль затопило в конце");
+
+            return "вылазка кончилась на ходу " + run.Turn + ", причина " + run.OverReason;
+        }
+
+        private static string DeepFloodsFirst()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, 9, 0.2f));
+            var pressure = new TidePressure(1, maze.MaxDistance + 3);
+            var run = new RunSession(maze, pressure, 500);
+
+            int next = FirstEnterable(run, maze, pressure);
+            if (!run.TryMove(next)) throw new Exception("первый ход не принят");
+
+            int flooded = 0;
+            for (int room = 0; room < maze.RoomCount; room++)
+            {
+                if (!pressure.IsFlooded(run, room)) continue;
+                flooded++;
+                if (maze.DistanceFromShip[room] != maze.MaxDistance)
+                    throw new Exception("затопило комнату на расстоянии " + maze.DistanceFromShip[room] + " из " + maze.MaxDistance);
+            }
+
+            if (flooded == 0) throw new Exception("на первом уровне ничего не затопило");
+            return "затоплено " + flooded + " комнат(ы) на глубине " + maze.MaxDistance;
+        }
+
+        // ---------- бой и баланс ----------
+
+        private static string PlayerBeatsSameLevel()
+        {
+            var rng = new Rng(1);
+            for (int i = 0; i < 100; i++)
+            {
+                CombatResult result = CombatResolver.Resolve(Balance.Player(1), Balance.Enemy(1), rng);
+                if (!result.PlayerWon) throw new Exception("пират 1 уровня проиграл монстру 1 уровня");
+                if (result.PlayerDamageTaken <= 0) throw new Exception("бой прошёл без урона");
+            }
+            return "100 из 100 побед";
+        }
+
+        private static string TwoFightsSafe()
+        {
+            double deathRate = SimulateDeathRate(2, 777, 5000);
+            if (deathRate > 0.02) throw new Exception("смертей " + Percent(deathRate));
+            return Percent(deathRate) + " смертей";
+        }
+
+        private static string FiveFightsLethal()
+        {
+            double deathRate = SimulateDeathRate(5, 777, 5000);
+            if (deathRate < 0.45) throw new Exception("смертей всего " + Percent(deathRate));
+            return Percent(deathRate) + " смертей";
+        }
+
+        private static double SimulateDeathRate(int fights, int seed, int runs)
+        {
+            var rng = new Rng(seed);
+            int deaths = 0;
+
+            for (int i = 0; i < runs; i++)
+            {
+                int hp = Balance.Player(1).MaxHp;
+                bool dead = false;
+
+                for (int f = 0; f < fights; f++)
+                {
+                    CombatResult result = CombatResolver.Resolve(Balance.PlayerAt(1, hp), Balance.Enemy(1), rng);
+                    if (!result.PlayerWon)
+                    {
+                        dead = true;
+                        break;
+                    }
+                    hp = result.PlayerHpLeft;
+                }
+
+                if (dead) deaths++;
+            }
+
+            return deaths / (double)runs;
+        }
+
+        private static string Percent(double rate)
+        {
+            return (rate * 100.0).ToString("0.0") + "%";
+        }
+
+        // ---------- вспомогательное ----------
+
+        private static int TryFirstEnterable(RunSession run, Maze maze, IPressure pressure)
+        {
+            foreach (int n in maze.Links(run.PlayerRoom))
+            {
+                if (pressure.CanEnter(run, n)) return n;
+            }
+            return -1;
+        }
+
+        private static void WalkDeeper(RunSession run, Maze maze)
+        {
+            int guard = 0;
+            while (!run.Over)
+            {
+                if (guard++ > 1000) throw new Exception("не смогли уйти вглубь");
+
+                int current = run.PlayerRoom;
+                int next = -1;
+                foreach (int n in maze.Links(current))
+                {
+                    if (maze.DistanceFromShip[n] == maze.DistanceFromShip[current] + 1)
+                    {
+                        next = n;
+                        break;
+                    }
+                }
+
+                if (next < 0) return;
+                if (!run.TryMove(next)) return;
+            }
+        }
+
+        private static int NonShipNeighbour(Maze maze, int room)
+        {
+            foreach (int n in maze.Links(room))
+            {
+                if (n != maze.ShipRoom) return n;
+            }
+            throw new Exception("у комнаты " + room + " нет соседа кроме корабля");
+        }
+
+        private static int FirstEnterable(RunSession run, Maze maze, IPressure pressure)
+        {
+            foreach (int n in maze.Links(run.PlayerRoom))
+            {
+                if (pressure.CanEnter(run, n)) return n;
+            }
+            throw new Exception("все выходы перекрыты");
+        }
+    }
+}
