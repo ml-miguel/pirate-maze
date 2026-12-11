@@ -3,14 +3,15 @@ using System.Collections.Generic;
 namespace PirateMaze.Core
 {
     /// <summary>
-    /// Состояние одной вылазки: где пират, сколько прошло ходов, кто бродит рядом
-    /// и сколько добычи ещё не донесено до корабля.
+    /// Состояние одной вылазки: где пират, сколько прошло ходов, кто бродит рядом,
+    /// что лежит в комнатах и сколько добычи ещё не донесено до корабля.
     /// </summary>
     public sealed class RunSession
     {
         public readonly Maze Maze;
         public readonly IPressure Pressure;
         public readonly List<Monster> Monsters = new List<Monster>();
+        public readonly List<Pickup> Pickups = new List<Pickup>();
 
         public int PlayerRoom { get; private set; }
         public int Turn { get; private set; }
@@ -25,6 +26,7 @@ namespace PirateMaze.Core
         public int BankedLoot { get; private set; }
 
         public int MonstersDefeated { get; private set; }
+        public int ChestsOpened { get; private set; }
 
         public bool Over { get; private set; }
         public string OverReason { get; private set; }
@@ -61,10 +63,39 @@ namespace PirateMaze.Core
             get { return Over && AtShip; }
         }
 
+        /// <summary>
+        /// Есть ли ещё путь до корабля. Если нет — вид меняет кнопку «вернуться»
+        /// на «сбежать»: ждать, пока вода догонит, игрока не заставляем.
+        /// </summary>
+        public bool HasRouteToShip()
+        {
+            int[] distance = PassableDistances(Maze.ShipRoom);
+            return distance[PlayerRoom] >= 0;
+        }
+
+        public void ApplyDungeon(Dungeon dungeon)
+        {
+            if (dungeon == null) return;
+            Monsters.AddRange(dungeon.Monsters);
+            Pickups.AddRange(dungeon.Pickups);
+        }
+
         public void AddMonster(Monster monster)
         {
             if (monster == null) return;
             Monsters.Add(monster);
+        }
+
+        public void AddPickup(Pickup pickup)
+        {
+            if (pickup == null) return;
+            Pickups.Add(pickup);
+        }
+
+        /// <summary>Лежит ли в комнате невскрытый сундук.</summary>
+        public bool HasChest(int room)
+        {
+            return FindChest(room) != null;
         }
 
         /// <summary>Переход в соседнюю комнату. Тратит ход, будит давление и монстров.</summary>
@@ -78,11 +109,38 @@ namespace PirateMaze.Core
             PlayerRoom = targetRoom;
             Turn++;
 
+            CollectCoinsHere();
+
             if (Pressure != null) Pressure.OnTurnEnd(this);
             if (Over) return true;
 
             FightMonstersHere();
             if (Over) return true;
+
+            TickMonsters();
+            return true;
+        }
+
+        /// <summary>
+        /// Вскрыть сундук в текущей комнате. Стоит хода: время — это и есть цена добычи.
+        /// </summary>
+        public bool OpenChestHere()
+        {
+            if (Over) return false;
+
+            Pickup chest = FindChest(PlayerRoom);
+            if (chest == null) return false;
+
+            Turn++;
+            if (Pressure != null) Pressure.OnTurnEnd(this);
+            if (Over) return true;
+
+            FightMonstersHere();
+            if (Over) return true;
+
+            chest.Taken = true;
+            ChestsOpened++;
+            AddLoot(chest.Amount);
 
             TickMonsters();
             return true;
@@ -109,7 +167,7 @@ namespace PirateMaze.Core
 
         /// <summary>
         /// Домой по кратчайшему пути: каждый шаг — честный ход, со всеми тиками.
-        /// Если путь перекрыло — шлюпка снимает пирата, но добычу бросаем.
+        /// Если пути нет — шлюпка снимает пирата сразу, но добычу бросаем.
         /// </summary>
         public bool ReturnToShip()
         {
@@ -120,9 +178,7 @@ namespace PirateMaze.Core
                 int next = NextStepTowards(Maze.ShipRoom);
                 if (next < 0)
                 {
-                    Loot = 0;
-                    PlayerRoom = Maze.ShipRoom;
-                    EndRun("rescued");
+                    EscapeByBoat();
                     return true;
                 }
 
@@ -131,6 +187,16 @@ namespace PirateMaze.Core
 
             if (AtShip) BankLoot();
             return true;
+        }
+
+        /// <summary>Аварийное спасение: пират на корабле, добыча потеряна, вылазка кончена.</summary>
+        public void EscapeByBoat()
+        {
+            if (Over) return;
+
+            Loot = 0;
+            PlayerRoom = Maze.ShipRoom;
+            EndRun("rescued");
         }
 
         /// <summary>Монстры делают шаг. Если кто-то забрёл к пирату — бой.</summary>
@@ -195,6 +261,28 @@ namespace PirateMaze.Core
 
         // ---------- внутреннее ----------
 
+        private void CollectCoinsHere()
+        {
+            for (int i = 0; i < Pickups.Count; i++)
+            {
+                Pickup pickup = Pickups[i];
+                if (pickup.Taken || pickup.IsChest || pickup.Room != PlayerRoom) continue;
+
+                pickup.Taken = true;
+                AddLoot(pickup.Amount);
+            }
+        }
+
+        private Pickup FindChest(int room)
+        {
+            for (int i = 0; i < Pickups.Count; i++)
+            {
+                Pickup pickup = Pickups[i];
+                if (!pickup.Taken && pickup.IsChest && pickup.Room == room) return pickup;
+            }
+            return null;
+        }
+
         private void FightMonstersHere()
         {
             for (int i = 0; i < Monsters.Count; i++)
@@ -223,8 +311,8 @@ namespace PirateMaze.Core
             }
         }
 
-        /// <summary>Следующий шаг к цели по проходимым комнатам. -1, если пути нет.</summary>
-        private int NextStepTowards(int target)
+        /// <summary>Расстояния от цели по комнатам, которые давление пропускает.</summary>
+        private int[] PassableDistances(int target)
         {
             var distance = new int[Maze.RoomCount];
             for (int i = 0; i < distance.Length; i++) distance[i] = -1;
@@ -237,6 +325,7 @@ namespace PirateMaze.Core
             {
                 int v = queue.Dequeue();
                 IReadOnlyList<int> links = Maze.Links(v);
+
                 for (int i = 0; i < links.Count; i++)
                 {
                     int n = links[i];
@@ -248,6 +337,13 @@ namespace PirateMaze.Core
                 }
             }
 
+            return distance;
+        }
+
+        /// <summary>Следующий шаг к цели по проходимым комнатам. -1, если пути нет.</summary>
+        private int NextStepTowards(int target)
+        {
+            int[] distance = PassableDistances(target);
             if (distance[PlayerRoom] < 0) return -1;
 
             IReadOnlyList<int> here = Maze.Links(PlayerRoom);

@@ -19,7 +19,7 @@ namespace PirateMaze.Tests
             Console.WriteLine(" боёв | средний HP | смертей");
             Console.WriteLine("------+------------+---------");
 
-            for (int fights = 1; fights <= 7; fights++)
+            for (int fights = 1; fights <= 8; fights++)
             {
                 double avgHp;
                 double deathRate;

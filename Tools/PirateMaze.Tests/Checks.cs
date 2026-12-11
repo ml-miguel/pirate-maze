@@ -22,6 +22,11 @@ namespace PirateMaze.Tests
 
             Check("монстры: блуждают только по проходам", MonstersWanderAlongLinks);
             Check("монстры: забредший в комнату монстр даёт бой", MonsterInRoomTriggersCombat);
+
+            Check("содержимое: сундуки только в тупиках", ChestsOnlyInDeadEnds);
+            Check("содержимое: монетки подбираются при входе", CoinsCollectedOnEntry);
+            Check("содержимое: вскрытие сундука стоит хода", ChestCostsTurn);
+
             Check("возврат: пират доходит до корабля и банкует добычу", ReturnBanksLoot);
             Check("возврат: если путь перекрыт — шлюпка без добычи", RescueLosesLoot);
 
@@ -31,8 +36,10 @@ namespace PirateMaze.Tests
             Check("прилив: на первом уровне тонут самые дальние комнаты", DeepFloodsFirst);
 
             Check("бой: пират 1 уровня бьёт монстра 1 уровня", PlayerBeatsSameLevel);
+            Check("баланс: бой стоит около 15% запаса HP", FightCostsAboutFifteenPercent);
             Check("баланс: два боя подряд почти всегда переживаются", TwoFightsSafe);
-            Check("баланс: пять боёв подряд чаще всего заканчиваются смертью", FiveFightsLethal);
+            Check("баланс: шесть боёв обычно переживаются", SixFightsSurvivable);
+            Check("баланс: семь боёв обычно заканчиваются смертью", SevenFightsFatal);
 
             return _failed;
         }
@@ -252,17 +259,45 @@ namespace PirateMaze.Tests
             return "100 из 100 побед";
         }
 
+        private static string FightCostsAboutFifteenPercent()
+        {
+            var rng = new Rng(99);
+            long damage = 0;
+            int runs = 20000;
+
+            for (int i = 0; i < runs; i++)
+            {
+                CombatResult result = CombatResolver.Resolve(Balance.Player(1), Balance.Enemy(1), rng);
+                damage += result.PlayerDamageTaken;
+            }
+
+            double average = damage / (double)runs;
+            double share = average / Balance.Player(1).MaxHp * 100.0;
+
+            if (share < 13.0 || share > 17.0)
+                throw new Exception("средний урон " + share.ToString("0.0") + "% HP");
+
+            return share.ToString("0.0") + "% HP за бой";
+        }
+
         private static string TwoFightsSafe()
         {
             double deathRate = SimulateDeathRate(2, 777, 5000);
-            if (deathRate > 0.02) throw new Exception("смертей " + Percent(deathRate));
+            if (deathRate > 0.01) throw new Exception("смертей " + Percent(deathRate));
             return Percent(deathRate) + " смертей";
         }
 
-        private static string FiveFightsLethal()
+        private static string SixFightsSurvivable()
         {
-            double deathRate = SimulateDeathRate(5, 777, 5000);
-            if (deathRate < 0.45) throw new Exception("смертей всего " + Percent(deathRate));
+            double deathRate = SimulateDeathRate(6, 777, 5000);
+            if (deathRate > 0.10) throw new Exception("смертей " + Percent(deathRate));
+            return Percent(deathRate) + " смертей";
+        }
+
+        private static string SevenFightsFatal()
+        {
+            double deathRate = SimulateDeathRate(7, 777, 5000);
+            if (deathRate < 0.60) throw new Exception("смертей всего " + Percent(deathRate));
             return Percent(deathRate) + " смертей";
         }
 
@@ -377,6 +412,7 @@ namespace PirateMaze.Tests
             run.AddLoot(70);
 
             pressure.BlockAll = true;
+            if (run.HasRouteToShip()) throw new Exception("путь есть, хотя всё перекрыто");
             if (!run.ReturnToShip()) throw new Exception("возврат не сработал");
 
             if (!run.AtShip) throw new Exception("пират не на корабле");
@@ -386,6 +422,68 @@ namespace PirateMaze.Tests
             if (run.BankedLoot != 0) throw new Exception("добыча почему-то банкована");
 
             return "шлюпка забрала пирата";
+        }
+
+        // ---------- содержимое комнат ----------
+
+        private static string ChestsOnlyInDeadEnds()
+        {
+            int chests = 0;
+
+            for (int seed = 1; seed <= 50; seed++)
+            {
+                Maze maze = MazeGenerator.Generate(new MazeGenConfig(7, 5, seed, 0.2f));
+                Dungeon dungeon = DungeonBuilder.Build(maze, new DungeonConfig { Seed = seed });
+
+                for (int i = 0; i < dungeon.Pickups.Count; i++)
+                {
+                    Pickup pickup = dungeon.Pickups[i];
+                    if (!pickup.IsChest) continue;
+
+                    chests++;
+                    if (maze.Degree(pickup.Room) != 1)
+                        throw new Exception("сундук в комнате со степенью " + maze.Degree(pickup.Room));
+                }
+            }
+
+            if (chests == 0) throw new Exception("сундуков не нашлось вообще");
+            return "сундуков: " + chests;
+        }
+
+        private static string CoinsCollectedOnEntry()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(5, 4, 4, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(99999), 100, 1, new Rng(1));
+            run.WanderChance = 0;
+
+            int neighbour = maze.Links(run.PlayerRoom)[0];
+            run.AddPickup(new Pickup(neighbour, 4, false));
+
+            if (!run.TryMove(neighbour)) throw new Exception("ход не принят");
+            if (run.Loot != 4) throw new Exception("добыча " + run.Loot + " вместо 4");
+
+            return "4 монеты";
+        }
+
+        private static string ChestCostsTurn()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(5, 4, 4, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(99999), 100, 1, new Rng(1));
+            run.WanderChance = 0;
+
+            int neighbour = maze.Links(run.PlayerRoom)[0];
+            run.AddPickup(new Pickup(neighbour, 30, true));
+
+            if (!run.TryMove(neighbour)) throw new Exception("ход не принят");
+            if (run.Loot != 0) throw new Exception("сундук выдался сам, без вскрытия");
+            if (!run.HasChest(neighbour)) throw new Exception("сундук потерялся");
+
+            if (!run.OpenChestHere()) throw new Exception("сундук не открылся");
+            if (run.Turn != 2) throw new Exception("вскрытие не потратило ход: " + run.Turn);
+            if (run.Loot != 30) throw new Exception("добыча " + run.Loot + " вместо 30");
+            if (run.HasChest(neighbour)) throw new Exception("сундук остался невскрытым");
+
+            return "1 ход за 30 монет";
         }
 
         // ---------- вспомогательное ----------

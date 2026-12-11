@@ -26,7 +26,7 @@ namespace PirateMaze.Core
         public static FighterStats Player(int level)
         {
             int hp = 100 + 12 * (level - 1);
-            int attack = 12 + 2 * (level - 1);
+            int attack = 14 + 2 * (level - 1);
             int defense = 3 + (level - 1) / 2;
             return new FighterStats("Пират", hp, attack, defense);
         }
@@ -41,7 +41,7 @@ namespace PirateMaze.Core
         public static FighterStats Enemy(int level)
         {
             int hp = 40 + 14 * (level - 1);
-            int attack = 10 + 2 * (level - 1);
+            int attack = 8 + 2 * (level - 1);
             int defense = 2 + (level - 1) / 2;
             return new FighterStats("Монстр", hp, attack, defense);
         }
