@@ -61,6 +61,7 @@ namespace PirateMaze.View
         private Material _monsterMaterial;
         private Material _chestMaterial;
         private Material _coinMaterial;
+        private Material _sailMaterial;
 
         private struct HudButton
         {
@@ -153,14 +154,27 @@ namespace PirateMaze.View
             BuildPickups();
             BuildMonsters();
 
-            GameObject playerObject = Primitives.Capsule(
-                _root,
-                "Pirate",
-                RoomPosition(_run.PlayerRoom) + new Vector3(0f, 0.65f, 0f),
-                new Vector3(0.55f, 0.6f, 0.55f),
-                _playerMaterial);
+            GameObject playerRoot = new GameObject("Pirate");
+            playerRoot.transform.SetParent(_root, false);
+            playerRoot.transform.localPosition = RoomPosition(_run.PlayerRoom);
 
-            _player = playerObject.transform;
+            GameObject pirateView = ModelLibrary.SpawnFitted(playerRoot.transform, "pirate", Vector3.zero, 1.6f, true, 180f);
+
+            if (pirateView != null)
+            {
+                ModelLibrary.SpawnFitted(pirateView.transform, "hat", new Vector3(0f, 1.42f, 0f), 0.6f, false, 180f);
+            }
+            else
+            {
+                Primitives.Capsule(
+                    playerRoot.transform,
+                    "Body",
+                    new Vector3(0f, 0.65f, 0f),
+                    new Vector3(0.55f, 0.6f, 0.55f),
+                    _playerMaterial);
+            }
+
+            _player = playerRoot.transform;
 
             RebuildHud();
             FrameCamera();
@@ -170,29 +184,31 @@ namespace PirateMaze.View
         {
             for (int room = 0; room < _maze.RoomCount; room++)
             {
-                GameObject tile = Primitives.Cube(
-                    _root,
-                    "Room " + room,
-                    RoomPosition(room),
-                    new Vector3(1.9f, 0.25f, 1.9f),
-                    _tileMaterial);
+                GameObject roomRoot = new GameObject("Room " + room);
+                roomRoot.transform.SetParent(_root, false);
+                roomRoot.transform.localPosition = RoomPosition(room);
 
-                RoomMarker marker = tile.AddComponent<RoomMarker>();
+                var clickable = roomRoot.AddComponent<BoxCollider>();
+                clickable.center = new Vector3(0f, 0.15f, 0f);
+                clickable.size = new Vector3(1.9f, 0.4f, 1.9f);
+
+                RoomMarker marker = roomRoot.AddComponent<RoomMarker>();
                 marker.Room = room;
 
-                _roomObjects.Add(tile);
+                _roomObjects.Add(roomRoot);
 
-                if (room != _maze.ShipRoom) continue;
+                GameObject floor = ModelLibrary.SpawnFitted(roomRoot.transform, "ground", Vector3.zero, 1.9f, false, 0f);
+                if (floor == null)
+                {
+                    Primitives.Cube(
+                        roomRoot.transform,
+                        "Floor",
+                        new Vector3(0f, -0.02f, 0f),
+                        new Vector3(1.9f, 0.25f, 1.9f),
+                        _tileMaterial);
+                }
 
-                GameObject ship = Primitives.Cube(
-                    _root,
-                    "Ship",
-                    RoomPosition(room) + new Vector3(0f, 0.85f, 0f),
-                    new Vector3(0.9f, 1.2f, 0.6f),
-                    _shipMaterial);
-
-                RoomMarker shipMarker = ship.AddComponent<RoomMarker>();
-                shipMarker.Room = room;
+                if (room == _maze.ShipRoom) BuildShip(roomRoot.transform);
             }
 
             for (int i = 0; i < _maze.Edges.Count; i++)
@@ -209,16 +225,22 @@ namespace PirateMaze.View
                     ? new Vector3(Spacing, 0.15f, 0.8f)
                     : new Vector3(0.8f, 0.15f, Spacing);
 
-                GameObject corridor = Primitives.Cube(
-                    _root,
-                    "Corridor",
-                    new Vector3(middle.x, -0.02f, middle.z),
-                    size,
-                    _corridorMaterial);
+                GameObject corridor = new GameObject("Corridor");
+                corridor.transform.SetParent(_root, false);
+                corridor.transform.localPosition = new Vector3(middle.x, -0.02f, middle.z);
+
+                Primitives.Cube(corridor.transform, "Plate", Vector3.zero, size, _corridorMaterial);
 
                 _corridorObjects.Add(corridor);
                 _corridorEdges.Add(edge);
             }
+        }
+
+        private void BuildShip(Transform parent)
+        {
+            Primitives.Cube(parent, "Hull", new Vector3(0f, 0.22f, 0f), new Vector3(1.1f, 0.45f, 1.7f), _shipMaterial);
+            Primitives.Cube(parent, "Mast", new Vector3(0f, 1.1f, 0f), new Vector3(0.1f, 1.7f, 0.1f), _shipMaterial);
+            Primitives.Cube(parent, "Sail", new Vector3(0f, 1.45f, 0.06f), new Vector3(0.95f, 0.85f, 0.04f), _sailMaterial);
         }
 
         private void BuildPickups()
@@ -230,17 +252,29 @@ namespace PirateMaze.View
 
                 if (pickup.IsChest)
                 {
-                    GameObject chest = Primitives.Cube(
-                        _root,
-                        "Chest",
-                        position + new Vector3(0f, 0.45f, 0f),
-                        new Vector3(0.7f, 0.5f, 0.55f),
-                        _chestMaterial);
+                    GameObject chestRoot = new GameObject("Chest");
+                    chestRoot.transform.SetParent(_root, false);
+                    chestRoot.transform.localPosition = position + new Vector3(0.35f, 0f, 0.28f);
 
-                    RoomMarker marker = chest.AddComponent<RoomMarker>();
+                    var clickable = chestRoot.AddComponent<BoxCollider>();
+                    clickable.center = new Vector3(0f, 0.35f, 0f);
+                    clickable.size = new Vector3(0.95f, 0.8f, 0.95f);
+
+                    RoomMarker marker = chestRoot.AddComponent<RoomMarker>();
                     marker.Room = pickup.Room;
 
-                    _pickupViews.Add(chest.transform);
+                    GameObject chest = ModelLibrary.SpawnFitted(chestRoot.transform, "chest", Vector3.zero, 0.7f, true, 0f);
+                    if (chest == null)
+                    {
+                        Primitives.Cube(
+                            chestRoot.transform,
+                            "Box",
+                            new Vector3(0f, 0.3f, 0f),
+                            new Vector3(0.7f, 0.5f, 0.55f),
+                            _chestMaterial);
+                    }
+
+                    _pickupViews.Add(chestRoot.transform);
                     continue;
                 }
 
@@ -268,14 +302,24 @@ namespace PirateMaze.View
             {
                 Monster monster = _run.Monsters[i];
 
-                GameObject view = Primitives.Capsule(
-                    _root,
-                    "Monster",
-                    RoomPosition(monster.Room) + new Vector3(0f, 0.55f, 0f),
-                    new Vector3(0.5f, 0.55f, 0.5f),
-                    _monsterMaterial);
+                GameObject monsterRoot = new GameObject("Monster");
+                monsterRoot.transform.SetParent(_root, false);
+                monsterRoot.transform.localPosition = RoomPosition(monster.Room);
 
-                _monsterViews.Add(view.transform);
+                string model = i % 2 == 0 ? "goblin" : "skeleton";
+                GameObject view = ModelLibrary.SpawnFitted(monsterRoot.transform, model, Vector3.zero, 1.35f, true, 180f);
+
+                if (view == null)
+                {
+                    Primitives.Capsule(
+                        monsterRoot.transform,
+                        "Body",
+                        new Vector3(0f, 0.55f, 0f),
+                        new Vector3(0.5f, 0.55f, 0.5f),
+                        _monsterMaterial);
+                }
+
+                _monsterViews.Add(monsterRoot.transform);
             }
         }
 
@@ -287,7 +331,7 @@ namespace PirateMaze.View
             {
                 _player.position = Vector3.MoveTowards(
                     _player.position,
-                    RoomPosition(_run.PlayerRoom) + new Vector3(0f, 0.65f, 0f),
+                    RoomPosition(_run.PlayerRoom),
                     Time.deltaTime * 14f);
             }
 
@@ -303,7 +347,7 @@ namespace PirateMaze.View
 
                 view.position = Vector3.MoveTowards(
                     view.position,
-                    RoomPosition(monster.Room) + new Vector3(0f, 0.55f, 0f),
+                    RoomPosition(monster.Room),
                     Time.deltaTime * 10f);
             }
 
@@ -450,6 +494,7 @@ namespace PirateMaze.View
             _monsterMaterial = Primitives.CreateMaterial(new Color(0.46f, 0.24f, 0.62f));
             _chestMaterial = Primitives.CreateMaterial(new Color(0.96f, 0.76f, 0.16f));
             _coinMaterial = Primitives.CreateMaterial(new Color(1.00f, 0.86f, 0.32f));
+            _sailMaterial = Primitives.CreateMaterial(new Color(0.93f, 0.90f, 0.82f));
         }
 
         // ---------- интерфейс ----------

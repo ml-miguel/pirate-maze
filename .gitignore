@@ -48,3 +48,6 @@ Tools/**/obj/
 .tmp/
 Thumbs.db
 .DS_Store
+
+# Крупный сторонний пакет (359 МБ): ставится заново из Asset Store
+Assets/Import/Stylized Pirate Asset Set/
