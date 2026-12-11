@@ -20,6 +20,11 @@ namespace PirateMaze.Tests
 
             Check("движение: нельзя пройти сквозь стену", CannotWalkThroughWalls);
 
+            Check("монстры: блуждают только по проходам", MonstersWanderAlongLinks);
+            Check("монстры: забредший в комнату монстр даёт бой", MonsterInRoomTriggersCombat);
+            Check("возврат: пират доходит до корабля и банкует добычу", ReturnBanksLoot);
+            Check("возврат: если путь перекрыт — шлюпка без добычи", RescueLosesLoot);
+
             Check("давление: корабль уплывает на дедлайне", ShipLeavesOnDeadline);
             Check("давление: успел на корабль — добыча сохранена", BoardedKeepsLoot);
             Check("прилив: корабль не тонет никогда", ShipNeverFloods);
@@ -293,6 +298,96 @@ namespace PirateMaze.Tests
             return (rate * 100.0).ToString("0.0") + "%";
         }
 
+        // ---------- монстры и возврат ----------
+
+        private static string MonstersWanderAlongLinks()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, 3, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(99999), 100, 1, new Rng(7));
+            run.WanderChance = 1.0;
+
+            var monster = new Monster(maze.IndexOf(0, 0), 1);
+            run.AddMonster(monster);
+
+            int previous = monster.Room;
+            int moves = 0;
+
+            for (int i = 0; i < 100 && monster.Alive; i++)
+            {
+                run.TickMonsters();
+                if (!monster.Alive) break;
+
+                if (monster.Room == previous) continue;
+
+                if (!maze.AreLinked(previous, monster.Room))
+                    throw new Exception("монстр телепортировался из " + previous + " в " + monster.Room);
+
+                previous = monster.Room;
+                moves++;
+            }
+
+            if (moves == 0) throw new Exception("монстр ни разу не сдвинулся");
+            return "шагов: " + moves;
+        }
+
+        private static string MonsterInRoomTriggersCombat()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(5, 4, 4, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(99999), 100, 1, new Rng(1));
+            run.WanderChance = 0;
+
+            int neighbour = maze.Links(run.PlayerRoom)[0];
+            var monster = new Monster(neighbour, 1);
+            run.AddMonster(monster);
+
+            if (!run.TryMove(neighbour)) throw new Exception("ход не принят");
+            if (monster.Alive) throw new Exception("монстр жив после боя");
+            if (run.MonstersDefeated != 1) throw new Exception("побеждённых: " + run.MonstersDefeated);
+            if (run.Loot != Balance.MonsterLoot(1)) throw new Exception("добыча " + run.Loot + " вместо " + Balance.MonsterLoot(1));
+
+            return "трофей " + run.Loot + " монет";
+        }
+
+        private static string ReturnBanksLoot()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, 11, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(99999), 200, 1, new Rng(2));
+            run.WanderChance = 0;
+
+            WalkDeeper(run, maze);
+            run.AddLoot(40);
+
+            if (!run.ReturnToShip()) throw new Exception("возврат не сработал");
+            if (!run.AtShip) throw new Exception("пират не на корабле");
+            if (run.Over) throw new Exception("возврат не должен заканчивать вылазку");
+            if (run.BankedLoot != 40) throw new Exception("на корабле " + run.BankedLoot + " вместо 40");
+
+            return "ходов: " + run.Turn;
+        }
+
+        private static string RescueLosesLoot()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, 13, 0.2f));
+            var pressure = new ToggleBlockPressure();
+            var run = new RunSession(maze, pressure, 200, 1, new Rng(3));
+            run.WanderChance = 0;
+
+            int neighbour = maze.Links(run.PlayerRoom)[0];
+            if (!run.TryMove(neighbour)) throw new Exception("первый ход не принят");
+            run.AddLoot(70);
+
+            pressure.BlockAll = true;
+            if (!run.ReturnToShip()) throw new Exception("возврат не сработал");
+
+            if (!run.AtShip) throw new Exception("пират не на корабле");
+            if (!run.Over) throw new Exception("вылазка не закончилась");
+            if (run.OverReason != "rescued") throw new Exception("причина: " + run.OverReason);
+            if (run.Loot != 0) throw new Exception("добыча не потеряна");
+            if (run.BankedLoot != 0) throw new Exception("добыча почему-то банкована");
+
+            return "шлюпка забрала пирата";
+        }
+
         // ---------- вспомогательное ----------
 
         private static int TryFirstEnterable(RunSession run, Maze maze, IPressure pressure)
@@ -343,6 +438,26 @@ namespace PirateMaze.Tests
                 if (pressure.CanEnter(run, n)) return n;
             }
             throw new Exception("все выходы перекрыты");
+        }
+
+        /// <summary>Тестовое давление: умеет разом перекрыть весь лабиринт.</summary>
+        private sealed class ToggleBlockPressure : IPressure
+        {
+            public bool BlockAll;
+
+            public string Id
+            {
+                get { return "test-toggle"; }
+            }
+
+            public void OnTurnEnd(RunSession session)
+            {
+            }
+
+            public bool CanEnter(RunSession session, int room)
+            {
+                return !BlockAll;
+            }
         }
     }
 }

@@ -45,5 +45,11 @@ namespace PirateMaze.Core
             int defense = 2 + (level - 1) / 2;
             return new FighterStats("Монстр", hp, attack, defense);
         }
+
+        /// <summary>Сколько монет выпадает с побеждённого монстра.</summary>
+        public static int MonsterLoot(int level)
+        {
+            return 8 + 4 * (level - 1);
+        }
     }
 }
