@@ -199,9 +199,18 @@ namespace PirateMaze.Core
             EndRun("rescued");
         }
 
-        /// <summary>Монстры делают шаг. Если кто-то забрёл к пирату — бой.</summary>
+        /// <summary>
+        /// Монстры делают шаг. Двое не могут встать в одну комнату и не могут
+        /// поменяться местами — то есть пройти друг через друга.
+        /// </summary>
         public void TickMonsters()
         {
+            var blocked = new HashSet<int>();
+            for (int i = 0; i < Monsters.Count; i++)
+            {
+                if (Monsters[i].Alive) blocked.Add(Monsters[i].Room);
+            }
+
             for (int i = 0; i < Monsters.Count; i++)
             {
                 Monster monster = Monsters[i];
@@ -211,7 +220,17 @@ namespace PirateMaze.Core
                 IReadOnlyList<int> links = Maze.Links(monster.Room);
                 if (links.Count == 0) continue;
 
-                monster.Room = links[Rng.Next(links.Count)];
+                int first = Rng.Next(links.Count);
+
+                for (int step = 0; step < links.Count; step++)
+                {
+                    int target = links[(first + step) % links.Count];
+                    if (blocked.Contains(target)) continue;
+
+                    monster.Room = target;
+                    blocked.Add(target);
+                    break;
+                }
             }
 
             FightMonstersHere();

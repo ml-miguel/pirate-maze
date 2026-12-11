@@ -22,6 +22,9 @@ namespace PirateMaze.View
         [Header("Вылазка")]
         public int DeadlineTurns = 42;
 
+        [Header("Камера")]
+        public float CameraPitch = 52f;
+
         private const float Spacing = 2.6f;
 
         private const float PanelX = 12f;
@@ -38,6 +41,12 @@ namespace PirateMaze.View
         private Transform _player;
         private readonly List<Transform> _monsterViews = new List<Transform>();
         private readonly List<Transform> _pickupViews = new List<Transform>();
+
+        private readonly List<GameObject> _roomObjects = new List<GameObject>();
+        private readonly List<GameObject> _corridorObjects = new List<GameObject>();
+        private readonly List<Maze.Edge> _corridorEdges = new List<Maze.Edge>();
+        private readonly HashSet<int> _revealed = new HashSet<int>();
+        private int _lastPlayerRoom = -1;
 
         private readonly List<string> _hudLines = new List<string>();
         private readonly List<HudButton> _hudButtons = new List<HudButton>();
@@ -85,6 +94,7 @@ namespace PirateMaze.View
         {
             if (_run == null) return;
 
+            UpdateVisibility();
             UpdateVisuals();
             RebuildHud();
 
@@ -120,6 +130,11 @@ namespace PirateMaze.View
 
             _monsterViews.Clear();
             _pickupViews.Clear();
+            _roomObjects.Clear();
+            _corridorObjects.Clear();
+            _corridorEdges.Clear();
+            _revealed.Clear();
+            _lastPlayerRoom = -1;
 
             _root = new GameObject("Maze").transform;
 
@@ -130,6 +145,9 @@ namespace PirateMaze.View
             FighterStats pirate = Balance.Player(1);
             _run = new RunSession(_maze, new ShipDeadlinePressure(DeadlineTurns), pirate.MaxHp, 1, new Rng(Seed));
             _run.ApplyDungeon(dungeon);
+
+            RevealFrom(_run.PlayerRoom);
+            _lastPlayerRoom = _run.PlayerRoom;
 
             BuildFloor();
             BuildPickups();
@@ -162,6 +180,8 @@ namespace PirateMaze.View
                 RoomMarker marker = tile.AddComponent<RoomMarker>();
                 marker.Room = room;
 
+                _roomObjects.Add(tile);
+
                 if (room != _maze.ShipRoom) continue;
 
                 GameObject ship = Primitives.Cube(
@@ -189,7 +209,15 @@ namespace PirateMaze.View
                     ? new Vector3(Spacing, 0.15f, 0.8f)
                     : new Vector3(0.8f, 0.15f, Spacing);
 
-                Primitives.Cube(_root, "Corridor", new Vector3(middle.x, -0.02f, middle.z), size, _corridorMaterial);
+                GameObject corridor = Primitives.Cube(
+                    _root,
+                    "Corridor",
+                    new Vector3(middle.x, -0.02f, middle.z),
+                    size,
+                    _corridorMaterial);
+
+                _corridorObjects.Add(corridor);
+                _corridorEdges.Add(edge);
             }
         }
 
@@ -269,8 +297,9 @@ namespace PirateMaze.View
                 Transform view = _monsterViews[i];
                 if (view == null) continue;
 
-                view.gameObject.SetActive(monster.Alive);
-                if (!monster.Alive) continue;
+                bool visible = monster.Alive && _revealed.Contains(monster.Room);
+                view.gameObject.SetActive(visible);
+                if (!visible) continue;
 
                 view.position = Vector3.MoveTowards(
                     view.position,
@@ -280,8 +309,40 @@ namespace PirateMaze.View
 
             for (int i = 0; i < _run.Pickups.Count && i < _pickupViews.Count; i++)
             {
+                Pickup pickup = _run.Pickups[i];
                 Transform view = _pickupViews[i];
-                if (view != null) view.gameObject.SetActive(!_run.Pickups[i].Taken);
+                if (view != null) view.gameObject.SetActive(!pickup.Taken && _revealed.Contains(pickup.Room));
+            }
+        }
+
+        // ---------- туман войны ----------
+
+        private void RevealFrom(int room)
+        {
+            _revealed.Add(room);
+
+            IReadOnlyList<int> links = _maze.Links(room);
+            for (int i = 0; i < links.Count; i++) _revealed.Add(links[i]);
+        }
+
+        private void UpdateVisibility()
+        {
+            if (_run.PlayerRoom != _lastPlayerRoom)
+            {
+                _lastPlayerRoom = _run.PlayerRoom;
+                RevealFrom(_lastPlayerRoom);
+            }
+
+            for (int room = 0; room < _roomObjects.Count; room++)
+            {
+                GameObject view = _roomObjects[room];
+                if (view != null) view.SetActive(_revealed.Contains(room));
+            }
+
+            for (int i = 0; i < _corridorObjects.Count; i++)
+            {
+                Maze.Edge edge = _corridorEdges[i];
+                _corridorObjects[i].SetActive(_revealed.Contains(edge.A) && _revealed.Contains(edge.B));
             }
         }
 
@@ -367,11 +428,11 @@ namespace PirateMaze.View
                 0f,
                 (_maze.Height - 1) * Spacing * 0.5f);
 
-            _camera.transform.rotation = Quaternion.Euler(45f, 45f, 0f);
+            _camera.transform.rotation = Quaternion.Euler(CameraPitch, 0f, 0f);
             _camera.transform.position = center - _camera.transform.forward * 45f;
 
             _camera.orthographic = true;
-            _camera.orthographicSize = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 0.62f;
+            _camera.orthographicSize = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 0.48f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.05f, 0.09f, 0.14f);
             _camera.nearClipPlane = 0.1f;

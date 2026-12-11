@@ -22,6 +22,7 @@ namespace PirateMaze.Tests
 
             Check("монстры: блуждают только по проходам", MonstersWanderAlongLinks);
             Check("монстры: забредший в комнату монстр даёт бой", MonsterInRoomTriggersCombat);
+            Check("монстры: не делят комнату и не проходят друг через друга", MonstersKeepTheirSpace);
 
             Check("содержимое: сундуки только в тупиках", ChestsOnlyInDeadEnds);
             Check("содержимое: монетки подбираются при входе", CoinsCollectedOnEntry);
@@ -425,6 +426,57 @@ namespace PirateMaze.Tests
         }
 
         // ---------- содержимое комнат ----------
+
+        private static string MonstersKeepTheirSpace()
+        {
+            Maze maze = MazeGenerator.Generate(new MazeGenConfig(8, 6, 17, 0.2f));
+            var run = new RunSession(maze, new ShipDeadlinePressure(99999), 100000, 1, new Rng(11));
+            run.WanderChance = 1.0;
+
+            var rooms = new List<int>();
+            for (int i = 0; i < maze.RoomCount; i++)
+            {
+                if (i != maze.ShipRoom && maze.DistanceFromShip[i] >= 2) rooms.Add(i);
+            }
+            if (rooms.Count < 10) throw new Exception("мало места для десяти монстров");
+
+            for (int i = 0; i < 10; i++) run.AddMonster(new Monster(rooms[i], 1));
+
+            for (int tick = 0; tick < 40; tick++)
+            {
+                int count = run.Monsters.Count;
+                var before = new int[count];
+                for (int i = 0; i < count; i++) before[i] = run.Monsters[i].Alive ? run.Monsters[i].Room : -1;
+
+                run.TickMonsters();
+
+                var seen = new HashSet<int>();
+                for (int i = 0; i < count; i++)
+                {
+                    Monster monster = run.Monsters[i];
+                    if (!monster.Alive) continue;
+                    if (!seen.Add(monster.Room))
+                        throw new Exception("двое в комнате " + monster.Room + " на тике " + tick);
+                }
+
+                for (int i = 0; i < count; i++)
+                {
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        if (before[i] < 0 || before[j] < 0) continue;
+                        if (!run.Monsters[i].Alive || !run.Monsters[j].Alive) continue;
+
+                        bool swapped = before[i] != before[j]
+                                       && before[i] == run.Monsters[j].Room
+                                       && before[j] == run.Monsters[i].Room;
+
+                        if (swapped) throw new Exception("монстры поменялись местами на тике " + tick);
+                    }
+                }
+            }
+
+            return "40 тиков, 10 монстров";
+        }
 
         private static string ChestsOnlyInDeadEnds()
         {
