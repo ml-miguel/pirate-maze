@@ -2,7 +2,8 @@
     "name": "PirateMaze.View",
     "rootNamespace": "PirateMaze.View",
     "references": [
-        "PirateMaze.Core"
+        "PirateMaze.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
