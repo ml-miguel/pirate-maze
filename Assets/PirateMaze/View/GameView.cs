@@ -8,8 +8,8 @@ using UnityEngine.Rendering;
 namespace PirateMaze.View
 {
     /// <summary>
-    /// Первый играбельный экран: изометрическая камера, комнаты на сетке,
-    /// ходьба по клику и кнопки вылазки. Ядро ничего о Unity не знает.
+    /// Экран вылазки от первого лица: пошаговые шаги по клеткам, повороты
+    /// бесплатные, шаг стоит хода. Переключатель C — вид от третьего лица.
     /// </summary>
     public sealed class GameView : MonoBehaviour
     {
@@ -23,32 +23,45 @@ namespace PirateMaze.View
         public int DeadlineTurns = 42;
 
         [Header("Камера")]
-        public float CameraPitch = 35f;
+        public bool FirstPerson = true;
+        public float EyeHeight = 1.55f;
+        public float ThirdPersonDistance = 3.2f;
+        public float ThirdPersonHeight = 2.1f;
+        public float CameraLerp = 8f;
 
         [Header("Пират")]
         public float HatSize = 0.45f;
         public float HatLift = 0.55f;
 
         private const float Spacing = 2.6f;
+        private const float WallHeight = 2.8f;
+        private const float WallThickness = 0.16f;
 
         private const float PanelX = 12f;
         private const float PanelY = 12f;
-        private const float PanelWidth = 286f;
+        private const float PanelWidth = 300f;
         private const float LineHeight = 22f;
         private const float ButtonHeight = 28f;
         private const float Padding = 10f;
+
+        private static readonly GridPos[] FacingDirs =
+        {
+            new GridPos(0, 1),
+            new GridPos(1, 0),
+            new GridPos(0, -1),
+            new GridPos(-1, 0)
+        };
 
         private Maze _maze;
         private RunSession _run;
 
         private Transform _root;
         private Transform _player;
+        private int _facing;
+
         private readonly List<Transform> _monsterViews = new List<Transform>();
         private readonly List<Transform> _pickupViews = new List<Transform>();
-
         private readonly List<GameObject> _roomObjects = new List<GameObject>();
-        private readonly List<GameObject> _corridorObjects = new List<GameObject>();
-        private readonly List<Maze.Edge> _corridorEdges = new List<Maze.Edge>();
         private readonly HashSet<int> _revealed = new HashSet<int>();
         private int _lastPlayerRoom = -1;
 
@@ -57,9 +70,11 @@ namespace PirateMaze.View
         private float _hudHeight;
 
         private Camera _camera;
+        private Light _torch;
 
         private Material _tileMaterial;
-        private Material _corridorMaterial;
+        private Material _wallMaterial;
+        private Material _ceilingMaterial;
         private Material _shipMaterial;
         private Material _playerMaterial;
         private Material _monsterMaterial;
@@ -74,10 +89,6 @@ namespace PirateMaze.View
             public Func<bool> Action;
         }
 
-        /// <summary>
-        /// Запуск без правки сцены: нажал Play в любой сцене — экран собрался.
-        /// Если GameView уже стоит руками, второй не создаём.
-        /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoStart()
         {
@@ -103,28 +114,78 @@ namespace PirateMaze.View
             UpdateVisuals();
             RebuildHud();
 
-            if (_run.Over) return;
-
-            if (Keyboard.current == null || Mouse.current == null) return;
-
-            if (Keyboard.current.spaceKey.wasPressedThisFrame)
+            if (_run.Over)
             {
-                DoAction(_run.Wait);
+                if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame)
+                    DoAction(NewRun);
                 return;
             }
 
+            HandleKeyboard();
+
+            if (Mouse.current == null) return;
             if (!Mouse.current.leftButton.wasPressedThisFrame) return;
 
             Vector2 mouse = Mouse.current.position.ReadValue();
             var guiPoint = new Vector2(mouse.x, Screen.height - mouse.y);
 
-            if (HudRect.Contains(guiPoint))
+            if (HudRect.Contains(guiPoint)) HandleHudClick(guiPoint);
+        }
+
+        private void LateUpdate()
+        {
+            if (_run == null || _camera == null) return;
+            UpdateCamera();
+        }
+
+        // ---------- ввод ----------
+
+        private void HandleKeyboard()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null) return;
+
+            if (keyboard.qKey.wasPressedThisFrame) Turn(-1);
+            if (keyboard.eKey.wasPressedThisFrame) Turn(1);
+
+            if (keyboard.cKey.wasPressedThisFrame)
             {
-                HandleHudClick(guiPoint);
-                return;
+                FirstPerson = !FirstPerson;
+                if (_player != null) _player.gameObject.SetActive(!FirstPerson);
             }
 
-            TryClickMove(mouse);
+            if (keyboard.wKey.wasPressedThisFrame || keyboard.upArrowKey.wasPressedThisFrame) TryStep(_facing);
+            if (keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame) TryStep(_facing + 2);
+            if (keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame) TryStep(_facing + 3);
+            if (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame) TryStep(_facing + 1);
+
+            if (keyboard.spaceKey.wasPressedThisFrame) DoAction(_run.Wait);
+            if (keyboard.fKey.wasPressedThisFrame && _run.HasChest(_run.PlayerRoom)) DoAction(_run.OpenChestHere);
+        }
+
+        private void Turn(int delta)
+        {
+            _facing = (_facing + delta + 4) % 4;
+        }
+
+        private void TryStep(int direction)
+        {
+            int target = NeighbourRoom(_run.PlayerRoom, direction);
+            if (target < 0) return;
+
+            DoAction(() => _run.TryMove(target));
+        }
+
+        private int NeighbourRoom(int room, int direction)
+        {
+            GridPos step = FacingDirs[((direction % 4) + 4) % 4];
+            GridPos from = _maze.Rooms[room];
+            GridPos to = from.Plus(step);
+
+            if (!_maze.InBounds(to.X, to.Y)) return -1;
+
+            int neighbour = _maze.IndexOf(to.X, to.Y);
+            return _maze.AreLinked(room, neighbour) ? neighbour : -1;
         }
 
         // ---------- построение ----------
@@ -136,10 +197,9 @@ namespace PirateMaze.View
             _monsterViews.Clear();
             _pickupViews.Clear();
             _roomObjects.Clear();
-            _corridorObjects.Clear();
-            _corridorEdges.Clear();
             _revealed.Clear();
             _lastPlayerRoom = -1;
+            _facing = 0;
 
             _root = new GameObject("Maze").transform;
 
@@ -151,18 +211,76 @@ namespace PirateMaze.View
             _run = new RunSession(_maze, new ShipDeadlinePressure(DeadlineTurns), pirate.MaxHp, 1, new Rng(Seed));
             _run.ApplyDungeon(dungeon);
 
+            BuildCells();
+            BuildPickups();
+            BuildMonsters();
+            BuildPlayer();
+
             RevealFrom(_run.PlayerRoom);
             _lastPlayerRoom = _run.PlayerRoom;
 
-            BuildFloor();
-            BuildPickups();
-            BuildMonsters();
+            RebuildHud();
+            UpdateCamera();
+        }
 
+        /// <summary>Клетки стыкуются вплотную, стены — только там, где нет прохода.</summary>
+        private void BuildCells()
+        {
+            for (int room = 0; room < _maze.RoomCount; room++)
+            {
+                GameObject roomRoot = new GameObject("Room " + room);
+                roomRoot.transform.SetParent(_root, false);
+                roomRoot.transform.localPosition = RoomPosition(room);
+
+                _roomObjects.Add(roomRoot);
+
+                GameObject floor = ModelLibrary.SpawnFitted(roomRoot.transform, "ground", Vector3.zero, Spacing, false, 0f);
+                if (floor == null)
+                {
+                    Primitives.Cube(
+                        roomRoot.transform,
+                        "Floor",
+                        new Vector3(0f, -0.05f, 0f),
+                        new Vector3(Spacing, 0.2f, Spacing),
+                        _tileMaterial);
+                }
+
+                Primitives.Cube(
+                    roomRoot.transform,
+                    "Ceiling",
+                    new Vector3(0f, WallHeight, 0f),
+                    new Vector3(Spacing, 0.15f, Spacing),
+                    _ceilingMaterial);
+
+                for (int side = 0; side < 4; side++)
+                {
+                    if (NeighbourRoom(room, side) >= 0) continue;
+                    BuildWall(roomRoot.transform, side);
+                }
+            }
+        }
+
+        private void BuildWall(Transform parent, int side)
+        {
+            GridPos dir = FacingDirs[side];
+            Vector3 offset = new Vector3(dir.X, 0f, dir.Y) * (Spacing * 0.5f);
+
+            bool alongX = dir.X != 0;
+
+            Vector3 size = alongX
+                ? new Vector3(WallThickness, WallHeight, Spacing)
+                : new Vector3(Spacing, WallHeight, WallThickness);
+
+            Primitives.Cube(parent, "Wall", offset + new Vector3(0f, WallHeight * 0.5f, 0f), size, _wallMaterial);
+        }
+
+        private void BuildPlayer()
+        {
             GameObject playerRoot = new GameObject("Pirate");
             playerRoot.transform.SetParent(_root, false);
             playerRoot.transform.localPosition = RoomPosition(_run.PlayerRoom);
 
-            GameObject pirateView = ModelLibrary.SpawnFitted(playerRoot.transform, "pirate", Vector3.zero, 1.6f, true, 180f);
+            GameObject pirateView = ModelLibrary.SpawnFitted(playerRoot.transform, "pirate", Vector3.zero, 1.6f, true, 0f);
 
             if (pirateView != null)
             {
@@ -178,73 +296,8 @@ namespace PirateMaze.View
                     _playerMaterial);
             }
 
+            playerRoot.SetActive(!FirstPerson);
             _player = playerRoot.transform;
-
-            RebuildHud();
-            FrameCamera();
-        }
-
-        private void BuildFloor()
-        {
-            for (int room = 0; room < _maze.RoomCount; room++)
-            {
-                GameObject roomRoot = new GameObject("Room " + room);
-                roomRoot.transform.SetParent(_root, false);
-                roomRoot.transform.localPosition = RoomPosition(room);
-
-                var clickable = roomRoot.AddComponent<BoxCollider>();
-                clickable.center = new Vector3(0f, 0.15f, 0f);
-                clickable.size = new Vector3(1.9f, 0.4f, 1.9f);
-
-                RoomMarker marker = roomRoot.AddComponent<RoomMarker>();
-                marker.Room = room;
-
-                _roomObjects.Add(roomRoot);
-
-                GameObject floor = ModelLibrary.SpawnFitted(roomRoot.transform, "ground", Vector3.zero, 1.9f, false, 0f);
-                if (floor == null)
-                {
-                    Primitives.Cube(
-                        roomRoot.transform,
-                        "Floor",
-                        new Vector3(0f, -0.02f, 0f),
-                        new Vector3(1.9f, 0.25f, 1.9f),
-                        _tileMaterial);
-                }
-
-                if (room == _maze.ShipRoom) BuildShip(roomRoot.transform);
-            }
-
-            for (int i = 0; i < _maze.Edges.Count; i++)
-            {
-                Maze.Edge edge = _maze.Edges[i];
-
-                Vector3 from = RoomPosition(edge.A);
-                Vector3 to = RoomPosition(edge.B);
-                Vector3 middle = (from + to) * 0.5f;
-
-                bool horizontal = Mathf.Abs(from.x - to.x) > 0.01f;
-
-                Vector3 size = horizontal
-                    ? new Vector3(Spacing, 0.15f, 0.8f)
-                    : new Vector3(0.8f, 0.15f, Spacing);
-
-                GameObject corridor = new GameObject("Corridor");
-                corridor.transform.SetParent(_root, false);
-                corridor.transform.localPosition = new Vector3(middle.x, -0.02f, middle.z);
-
-                Primitives.Cube(corridor.transform, "Plate", Vector3.zero, size, _corridorMaterial);
-
-                _corridorObjects.Add(corridor);
-                _corridorEdges.Add(edge);
-            }
-        }
-
-        private void BuildShip(Transform parent)
-        {
-            Primitives.Cube(parent, "Hull", new Vector3(0f, 0.22f, 0f), new Vector3(1.1f, 0.45f, 1.7f), _shipMaterial);
-            Primitives.Cube(parent, "Mast", new Vector3(0f, 1.1f, 0f), new Vector3(0.1f, 1.7f, 0.1f), _shipMaterial);
-            Primitives.Cube(parent, "Sail", new Vector3(0f, 1.45f, 0.06f), new Vector3(0.95f, 0.85f, 0.04f), _sailMaterial);
         }
 
         private void BuildPickups()
@@ -258,14 +311,7 @@ namespace PirateMaze.View
                 {
                     GameObject chestRoot = new GameObject("Chest");
                     chestRoot.transform.SetParent(_root, false);
-                    chestRoot.transform.localPosition = position + new Vector3(0.35f, 0f, 0.28f);
-
-                    var clickable = chestRoot.AddComponent<BoxCollider>();
-                    clickable.center = new Vector3(0f, 0.35f, 0f);
-                    clickable.size = new Vector3(0.95f, 0.8f, 0.95f);
-
-                    RoomMarker marker = chestRoot.AddComponent<RoomMarker>();
-                    marker.Room = pickup.Room;
+                    chestRoot.transform.localPosition = position + new Vector3(0.45f, 0f, 0.35f);
 
                     GameObject chest = ModelLibrary.SpawnFitted(chestRoot.transform, "chest", Vector3.zero, 0.7f, true, 0f);
                     if (chest == null)
@@ -279,13 +325,7 @@ namespace PirateMaze.View
                     }
                     else
                     {
-                        ModelLibrary.SpawnFitted(
-                            chestRoot.transform,
-                            "chest_lid",
-                            new Vector3(0f, 0.42f, 0f),
-                            0.72f,
-                            true,
-                            0f);
+                        ModelLibrary.SpawnFitted(chestRoot.transform, "chest_lid", new Vector3(0f, 0.42f, 0f), 0.72f, true, 0f);
                     }
 
                     _pickupViews.Add(chestRoot.transform);
@@ -303,9 +343,6 @@ namespace PirateMaze.View
                     Primitives.Sphere(cluster.transform, "Coin", offset, 0.22f, _coinMaterial);
                 }
 
-                RoomMarker clusterMarker = cluster.AddComponent<RoomMarker>();
-                clusterMarker.Room = pickup.Room;
-
                 _pickupViews.Add(cluster.transform);
             }
         }
@@ -321,7 +358,7 @@ namespace PirateMaze.View
                 monsterRoot.transform.localPosition = RoomPosition(monster.Room);
 
                 string model = i % 2 == 0 ? "goblin" : "skeleton";
-                GameObject view = ModelLibrary.SpawnFitted(monsterRoot.transform, model, Vector3.zero, 1.35f, true, 180f);
+                GameObject view = ModelLibrary.SpawnFitted(monsterRoot.transform, model, Vector3.zero, 1.35f, true, 0f);
 
                 if (view == null)
                 {
@@ -339,14 +376,40 @@ namespace PirateMaze.View
 
         // ---------- каждый кадр ----------
 
+        private void UpdateCamera()
+        {
+            Vector3 roomPosition = RoomPosition(_run.PlayerRoom);
+            Quaternion look = Quaternion.Euler(0f, _facing * 90f, 0f);
+
+            Vector3 targetPosition;
+            Quaternion targetRotation;
+
+            if (FirstPerson)
+            {
+                targetPosition = roomPosition + Vector3.up * EyeHeight;
+                targetRotation = look;
+            }
+            else
+            {
+                Vector3 behind = look * Vector3.back;
+                targetPosition = roomPosition + Vector3.up * ThirdPersonHeight + behind * ThirdPersonDistance;
+                targetRotation = Quaternion.LookRotation(
+                    new Vector3(roomPosition.x, roomPosition.y + 1.1f, roomPosition.z) - targetPosition);
+            }
+
+            float speed = CameraLerp * Time.deltaTime;
+            _camera.transform.position = Vector3.Lerp(_camera.transform.position, targetPosition, speed);
+            _camera.transform.rotation = Quaternion.Slerp(_camera.transform.rotation, targetRotation, speed);
+
+            if (_torch != null) _torch.transform.position = targetPosition + _camera.transform.forward * 0.4f;
+        }
+
         private void UpdateVisuals()
         {
             if (_player != null)
             {
-                _player.position = Vector3.MoveTowards(
-                    _player.position,
-                    RoomPosition(_run.PlayerRoom),
-                    Time.deltaTime * 14f);
+                _player.position = Vector3.Lerp(_player.position, RoomPosition(_run.PlayerRoom), Time.deltaTime * 12f);
+                _player.rotation = Quaternion.Euler(0f, _facing * 90f, 0f);
             }
 
             for (int i = 0; i < _run.Monsters.Count && i < _monsterViews.Count; i++)
@@ -359,10 +422,11 @@ namespace PirateMaze.View
                 view.gameObject.SetActive(visible);
                 if (!visible) continue;
 
-                view.position = Vector3.MoveTowards(
-                    view.position,
-                    RoomPosition(monster.Room),
-                    Time.deltaTime * 10f);
+                view.position = Vector3.Lerp(view.position, RoomPosition(monster.Room), Time.deltaTime * 10f);
+
+                Vector3 toPlayer = RoomPosition(_run.PlayerRoom) - view.position;
+                toPlayer.y = 0f;
+                if (toPlayer.sqrMagnitude > 0.001f) view.rotation = Quaternion.LookRotation(toPlayer.normalized, Vector3.up);
             }
 
             for (int i = 0; i < _run.Pickups.Count && i < _pickupViews.Count; i++)
@@ -371,16 +435,6 @@ namespace PirateMaze.View
                 Transform view = _pickupViews[i];
                 if (view != null) view.gameObject.SetActive(!pickup.Taken && _revealed.Contains(pickup.Room));
             }
-        }
-
-        // ---------- туман войны ----------
-
-        private void RevealFrom(int room)
-        {
-            _revealed.Add(room);
-
-            IReadOnlyList<int> links = _maze.Links(room);
-            for (int i = 0; i < links.Count; i++) _revealed.Add(links[i]);
         }
 
         private void UpdateVisibility()
@@ -396,36 +450,79 @@ namespace PirateMaze.View
                 GameObject view = _roomObjects[room];
                 if (view != null) view.SetActive(_revealed.Contains(room));
             }
-
-            for (int i = 0; i < _corridorObjects.Count; i++)
-            {
-                Maze.Edge edge = _corridorEdges[i];
-                _corridorObjects[i].SetActive(_revealed.Contains(edge.A) && _revealed.Contains(edge.B));
-            }
         }
 
-        private void TryClickMove(Vector2 mouse)
+        private void RevealFrom(int room)
         {
-            Ray ray = _camera.ScreenPointToRay(mouse);
-            RaycastHit[] hits = Physics.RaycastAll(ray, 300f);
-            Array.Sort(hits, CompareByDistance);
+            _revealed.Add(room);
 
-            for (int i = 0; i < hits.Length; i++)
-            {
-                RoomMarker marker = hits[i].collider.GetComponentInParent<RoomMarker>();
-                if (marker == null) continue;
-
-                if (marker.Room == _run.PlayerRoom) return;
-                if (!_maze.AreLinked(_run.PlayerRoom, marker.Room)) return;
-
-                DoAction(() => _run.TryMove(marker.Room));
-                return;
-            }
+            IReadOnlyList<int> links = _maze.Links(room);
+            for (int i = 0; i < links.Count; i++) _revealed.Add(links[i]);
         }
 
-        private static int CompareByDistance(RaycastHit a, RaycastHit b)
+        // ---------- сцена ----------
+
+        private void EnsureCamera()
         {
-            return a.distance.CompareTo(b.distance);
+            _camera = Camera.main;
+
+            if (_camera == null)
+            {
+                var go = new GameObject("Main Camera");
+                go.tag = "MainCamera";
+                _camera = go.AddComponent<Camera>();
+                go.AddComponent<AudioListener>();
+            }
+
+            _camera.orthographic = false;
+            _camera.fieldOfView = 62f;
+            _camera.nearClipPlane = 0.05f;
+            _camera.farClipPlane = 120f;
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
+        }
+
+        private void EnsureLight()
+        {
+            Light sun = FindAnyObjectByType<Light>();
+            if (sun == null)
+            {
+                var go = new GameObject("Sun");
+                sun = go.AddComponent<Light>();
+            }
+
+            sun.type = LightType.Directional;
+            sun.intensity = 0.35f;
+            sun.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.16f, 0.16f, 0.20f);
+
+            var torchObject = new GameObject("Torch");
+            torchObject.transform.SetParent(transform, false);
+
+            _torch = torchObject.AddComponent<Light>();
+            _torch.type = LightType.Point;
+            _torch.range = 9f;
+            _torch.intensity = 2.2f;
+            _torch.color = new Color(1f, 0.86f, 0.66f);
+            _torch.shadows = LightShadows.Soft;
+        }
+
+        private void CreateMaterials()
+        {
+            if (_tileMaterial != null) return;
+
+            _tileMaterial = Primitives.CreateMaterial(new Color(0.72f, 0.62f, 0.45f));
+            _wallMaterial = Primitives.CreateMaterial(new Color(0.34f, 0.31f, 0.28f));
+            _ceilingMaterial = Primitives.CreateMaterial(new Color(0.18f, 0.17f, 0.17f));
+            _shipMaterial = Primitives.CreateMaterial(new Color(0.28f, 0.44f, 0.62f));
+            _playerMaterial = Primitives.CreateMaterial(new Color(0.86f, 0.26f, 0.20f));
+            _monsterMaterial = Primitives.CreateMaterial(new Color(0.46f, 0.24f, 0.62f));
+            _chestMaterial = Primitives.CreateMaterial(new Color(0.96f, 0.76f, 0.16f));
+            _coinMaterial = Primitives.CreateMaterial(new Color(1.00f, 0.86f, 0.32f));
+            _sailMaterial = Primitives.CreateMaterial(new Color(0.93f, 0.90f, 0.82f));
         }
 
         // ---------- действия ----------
@@ -442,80 +539,18 @@ namespace PirateMaze.View
             return true;
         }
 
+        private bool NewRun()
+        {
+            Seed++;
+            FirstPerson = true;
+            Build();
+            return true;
+        }
+
         private Vector3 RoomPosition(int room)
         {
             GridPos p = _maze.Rooms[room];
             return new Vector3(p.X * Spacing, 0f, p.Y * Spacing);
-        }
-
-        // ---------- сцена ----------
-
-        private void EnsureCamera()
-        {
-            _camera = Camera.main;
-            if (_camera != null) return;
-
-            var go = new GameObject("Main Camera");
-            go.tag = "MainCamera";
-            _camera = go.AddComponent<Camera>();
-            go.AddComponent<AudioListener>();
-        }
-
-        private void EnsureLight()
-        {
-            Light light = FindAnyObjectByType<Light>();
-            if (light == null)
-            {
-                var go = new GameObject("Sun");
-                light = go.AddComponent<Light>();
-            }
-
-            light.type = LightType.Directional;
-            light.intensity = 1.15f;
-            light.shadows = LightShadows.Soft;
-            light.transform.rotation = Quaternion.Euler(52f, -34f, 0f);
-
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.36f, 0.42f, 0.52f);
-        }
-
-        private void FrameCamera()
-        {
-            Vector3 center = new Vector3(
-                (_maze.Width - 1) * Spacing * 0.5f,
-                0f,
-                (_maze.Height - 1) * Spacing * 0.5f);
-
-            _camera.transform.rotation = Quaternion.Euler(CameraPitch, 0f, 0f);
-            _camera.transform.position = center - _camera.transform.forward * 45f;
-
-            float pitch = CameraPitch * Mathf.Deg2Rad;
-            float boardHeight = (_maze.Height - 1) * Spacing * Mathf.Sin(pitch) + 2.2f * Mathf.Cos(pitch);
-            float boardWidth = (_maze.Width - 1) * Spacing + 2.2f;
-
-            float sizeForHeight = boardHeight * 0.58f;
-            float sizeForWidth = boardWidth * 0.58f / Mathf.Max(0.2f, _camera.aspect);
-
-            _camera.orthographic = true;
-            _camera.orthographicSize = Mathf.Max(sizeForHeight, sizeForWidth);
-            _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(0.05f, 0.09f, 0.14f);
-            _camera.nearClipPlane = 0.1f;
-            _camera.farClipPlane = 250f;
-        }
-
-        private void CreateMaterials()
-        {
-            if (_tileMaterial != null) return;
-
-            _tileMaterial = Primitives.CreateMaterial(new Color(0.82f, 0.72f, 0.52f));
-            _corridorMaterial = Primitives.CreateMaterial(new Color(0.70f, 0.60f, 0.42f));
-            _shipMaterial = Primitives.CreateMaterial(new Color(0.28f, 0.44f, 0.62f));
-            _playerMaterial = Primitives.CreateMaterial(new Color(0.86f, 0.26f, 0.20f));
-            _monsterMaterial = Primitives.CreateMaterial(new Color(0.46f, 0.24f, 0.62f));
-            _chestMaterial = Primitives.CreateMaterial(new Color(0.96f, 0.76f, 0.16f));
-            _coinMaterial = Primitives.CreateMaterial(new Color(1.00f, 0.86f, 0.32f));
-            _sailMaterial = Primitives.CreateMaterial(new Color(0.93f, 0.90f, 0.82f));
         }
 
         // ---------- интерфейс ----------
@@ -545,19 +580,20 @@ namespace PirateMaze.View
             }
             else
             {
-                _hudLines.Add("Клик по соседней комнате — шаг.");
+                _hudLines.Add("W/S — шаг, A/D — вбок, Q/E — поворот");
+                _hudLines.Add("F — сундук, пробел — ждать, C — вид");
             }
 
             float y = PanelY + Padding + _hudLines.Count * LineHeight + 8f;
 
             if (_run.Over)
             {
-                AddButton(ref y, "Новая вылазка", NewRun);
+                AddButton(ref y, "Новая вылазка (Enter)", NewRun);
             }
             else
             {
                 if (_run.HasChest(_run.PlayerRoom))
-                    AddButton(ref y, "Открыть сундук (ход)", _run.OpenChestHere);
+                    AddButton(ref y, "Открыть сундук (F)", _run.OpenChestHere);
 
                 AddButton(ref y, "Переждать ход (пробел)", _run.Wait);
 
@@ -580,13 +616,6 @@ namespace PirateMaze.View
             });
 
             y += ButtonHeight + 6f;
-        }
-
-        private bool NewRun()
-        {
-            Seed++;
-            Build();
-            return true;
         }
 
         private void HandleHudClick(Vector2 guiPoint)
