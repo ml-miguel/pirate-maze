@@ -8,7 +8,10 @@ namespace PirateMaze.View
     {
         BrightDay,
         Sunset,
-        Cartoon
+        Cartoon,
+
+        /// <summary>Тёплое солнце, глубокое море и дымка — ориентир Sea of Thieves.</summary>
+        SeaOfThieves
     }
 
     /// <summary>
@@ -37,6 +40,9 @@ namespace PirateMaze.View
 
             Light sun = DirectionalLight();
             Camera camera = Camera.main;
+
+            // Туман включаем только там, где он нужен пресету.
+            RenderSettings.fog = false;
 
             switch (preset)
             {
@@ -100,6 +106,34 @@ namespace PirateMaze.View
 
                     RenderSettings.ambientLight = new Color(0.36f, 0.38f, 0.44f);
                     if (camera != null) camera.backgroundColor = new Color(0.28f, 0.55f, 0.82f);
+                    break;
+
+                case LookPreset.SeaOfThieves:
+                    color.postExposure.Override(0.12f);
+                    color.contrast.Override(16f);
+                    color.saturation.Override(6f);
+                    white.temperature.Override(6f);
+                    bloom.intensity.Override(0.55f);
+                    bloom.threshold.Override(1.0f);
+                    vignette.intensity.Override(0.35f);
+
+                    if (sun != null)
+                    {
+                        sun.color = new Color(1f, 0.87f, 0.68f);
+                        sun.intensity = 1.35f;
+                        sun.transform.rotation = Quaternion.Euler(38f, -45f, 0f);
+                    }
+
+                    RenderSettings.ambientLight = new Color(0.42f, 0.52f, 0.62f);
+
+                    // Дымка разделяет планы: без неё дальний берег сливается с ближним.
+                    RenderSettings.fog = true;
+                    RenderSettings.fogMode = FogMode.Linear;
+                    RenderSettings.fogColor = new Color(0.74f, 0.82f, 0.86f);
+                    RenderSettings.fogStartDistance = 14f;
+                    RenderSettings.fogEndDistance = 55f;
+
+                    if (camera != null) camera.backgroundColor = new Color(0.55f, 0.74f, 0.86f);
                     break;
             }
         }
