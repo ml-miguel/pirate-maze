@@ -11,9 +11,16 @@ namespace PirateMaze.View
     /// </summary>
     public static class CoastMesh
     {
-        private const float Inset = 0.35f;
-        private const float WaveAmplitude = 0.35f;
+        private const float Inset = 0.1f;
+        private const float WaveAmplitude = 0.25f;
         private const float WaveFrequency = 0.9f;
+
+        /// <summary>Радиус скругления угла. Большой радиус срезает угол внутрь и обнажает песок.</summary>
+        private const float CornerRadius = 0.7f;
+        private const int CornerSegments = 4;
+
+        /// <summary>Кромка ленты чуть выше песка: иначе две плоскости спорят за глубину.</summary>
+        private const float LipHeight = 0.012f;
 
         public static Mesh Build(Maze maze, float spacing, float topY, float waterY, float width, float uvScale)
         {
@@ -29,7 +36,7 @@ namespace PirateMaze.View
             {
                 if (loop.Count < 3) continue;
 
-                List<Vector3> smooth = Chaikin(loop, 2);
+                List<Vector3> smooth = RoundCorners(loop);
                 AddRibbon(maze, spacing, smooth, topY, waterY, width, vertices, triangles);
             }
 
@@ -155,7 +162,57 @@ namespace PirateMaze.View
             return (x << 32) ^ (z & 0xFFFFFFFF);
         }
 
-        /// <summary>Сглаживание Чайкина: прямые участки сохраняются, углы скругляются.</summary>
+        /// <summary>
+        /// Скругляет только углы, оставляя прямые участки на месте. Чайкин
+        /// срезал угол внутрь почти на метр, и песок нависал над водой дырой.
+        /// </summary>
+        private static List<Vector3> RoundCorners(List<Vector3> points)
+        {
+            int count = points.Count;
+            if (count < 3) return points;
+
+            var result = new List<Vector3>(count * 4);
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 previous = points[(i - 1 + count) % count];
+                Vector3 current = points[i];
+                Vector3 next = points[(i + 1) % count];
+
+                Vector3 toPrevious = previous - current;
+                Vector3 toNext = next - current;
+
+                float lengthPrevious = toPrevious.magnitude;
+                float lengthNext = toNext.magnitude;
+
+                if (lengthPrevious < 0.001f || lengthNext < 0.001f)
+                {
+                    result.Add(current);
+                    continue;
+                }
+
+                float radius = Mathf.Min(CornerRadius, Mathf.Min(lengthPrevious, lengthNext) * 0.45f);
+
+                Vector3 start = current + toPrevious.normalized * radius;
+                Vector3 end = current + toNext.normalized * radius;
+
+                for (int segment = 0; segment <= CornerSegments; segment++)
+                {
+                    float t = (float)segment / CornerSegments;
+                    result.Add(Quadratic(start, current, end, t));
+                }
+            }
+
+            return result;
+        }
+
+        private static Vector3 Quadratic(Vector3 a, Vector3 control, Vector3 b, float t)
+        {
+            float inverse = 1f - t;
+            return inverse * inverse * a + 2f * inverse * t * control + t * t * b;
+        }
+
+        /// <summary>Сглаживание Чайкина: оставлено для сравнения.</summary>
         private static List<Vector3> Chaikin(List<Vector3> points, int iterations)
         {
             var current = new List<Vector3>(points);
@@ -212,7 +269,7 @@ namespace PirateMaze.View
                 float wave = WaveAmplitude * (0.5f + 0.5f * Mathf.Sin(arc * WaveFrequency));
 
                 Vector3 inner = points[i] - outward * Inset;
-                inner.y = topY;
+                inner.y = topY + LipHeight;
 
                 Vector3 outer = points[i] + outward * (width + wave);
                 outer.y = waterY;
