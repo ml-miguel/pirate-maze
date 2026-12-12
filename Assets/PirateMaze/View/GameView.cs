@@ -266,6 +266,8 @@ namespace PirateMaze.View
                     new Vector3(0f, -0.05f, 0f),
                     new Vector3(cell, 0.2f, cell),
                     _tileMaterial);
+
+                BuildDecor(roomRoot.transform, room);
             }
 
             // Мостики только там, где проход есть. Между несвязанными клетками
@@ -289,6 +291,25 @@ namespace PirateMaze.View
         }
 
         /// <summary>Море вокруг острова: без него плиты висят в небе.</summary>
+        /// <summary>Мелкий декор по углам открытых клеток: оживляет песок, но не мешает ходить.</summary>
+        private void BuildDecor(Transform parent, int room)
+        {
+            if (room == _maze.ShipRoom) return;
+
+            var rng = new Rng(room * 31 + 7);
+            if (rng.NextDouble() > 0.4) return;
+
+            string model = rng.Next(2) == 0 ? "rock" : "bush";
+            float size = 0.35f + (float)rng.NextDouble() * 0.25f;
+
+            var offset = new Vector3(
+                rng.Next(2) == 0 ? -1.05f : 1.05f,
+                0f,
+                rng.Next(2) == 0 ? -1.05f : 1.05f);
+
+            ModelLibrary.SpawnFitted(parent, model, offset, size, true, rng.Next(4) * 90f);
+        }
+
         private void BuildSea()
         {
             float width = _maze.Width * Spacing * 4f;
@@ -618,7 +639,24 @@ namespace PirateMaze.View
         {
             if (_tileMaterial != null) return;
 
-            _tileMaterial = Primitives.CreateMaterial(new Color(0.87f, 0.79f, 0.58f));
+            _tileMaterial = Primitives.CreateMaterial(Color.white);
+
+            Texture2D sand = Resources.Load<Texture2D>("Textures/sand");
+            if (sand != null)
+            {
+                _tileMaterial.SetTexture("_BaseMap", sand);
+                _tileMaterial.SetTextureScale("_BaseMap", new Vector2(4f, 4f));
+                _tileMaterial.SetColor("_BaseColor", new Color(0.92f, 0.88f, 0.78f));
+            }
+
+            Texture2D sandNormal = Resources.Load<Texture2D>("Textures/sand_normal");
+            if (sandNormal != null)
+            {
+                _tileMaterial.SetTexture("_BumpMap", sandNormal);
+                _tileMaterial.SetTextureScale("_BumpMap", new Vector2(4f, 4f));
+                if (_tileMaterial.HasProperty("_BumpScale")) _tileMaterial.SetFloat("_BumpScale", 0.45f);
+                _tileMaterial.EnableKeyword("_NORMALMAP");
+            }
             _dirtMaterial = Primitives.CreateMaterial(new Color(0.48f, 0.40f, 0.30f));
             _waterMaterial = Primitives.CreateMaterial(new Color(0.16f, 0.42f, 0.56f));
             _wallMaterial = Primitives.CreateMaterial(new Color(0.34f, 0.31f, 0.28f));

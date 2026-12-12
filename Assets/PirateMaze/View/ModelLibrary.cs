@@ -149,6 +149,19 @@ namespace PirateMaze.View
             return null;
         }
 
+        /// <summary>Материал из старого Built-in пайплайна — только такие и конвертируем.</summary>
+        private static bool IsBuiltInShader(Material material)
+        {
+            if (material.shader == null) return false;
+
+            string name = material.shader.name;
+            return name == "Standard"
+                   || name == "Diffuse"
+                   || name == "Specular"
+                   || name.StartsWith("Legacy Shaders")
+                   || name.StartsWith("Mobile/");
+        }
+
         private static Transform FindBone(GameObject root, string boneName)
         {
             Transform[] all = root.GetComponentsInChildren<Transform>(true);
@@ -185,7 +198,10 @@ namespace PirateMaze.View
                 {
                     Material source = materials[m];
                     if (source == null) continue;
-                    if (source.shader != null && source.shader.name.StartsWith("Universal Render Pipeline")) continue;
+
+                    // Родные URP и Shader Graph материалы уже совместимы: трогать
+                    // их нельзя, иначе теряются текстуры и вершинные цвета.
+                    if (!IsBuiltInShader(source)) continue;
 
                     var converted = new Material(_urpLit);
                     converted.name = source.name + " (URP)";
