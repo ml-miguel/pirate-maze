@@ -278,7 +278,6 @@ namespace PirateMaze.View
             }
 
             BuildHedges();
-            BuildCoast();
         }
 
         /// <summary>Остров одной поверхностью: плато плавно уходит под воду, шва нет.</summary>
@@ -293,54 +292,6 @@ namespace PirateMaze.View
             host.AddComponent<MeshRenderer>().sharedMaterial = _groundMaterial;
         }
 
-        /// <summary>Пол острова одним мешем: текстура течёт через клетки без швов.</summary>
-        private void BuildGround()
-        {
-            Mesh mesh = GroundMesh.Build(_maze, Spacing, 0.05f, 3f);
-            if (mesh == null) return;
-
-            var host = new GameObject("Ground");
-            host.transform.SetParent(_root, false);
-            host.AddComponent<MeshFilter>().sharedMesh = mesh;
-            host.AddComponent<MeshRenderer>().sharedMaterial = _groundMaterial;
-        }
-
-        /// <summary>Берег одним мешем: откосы и скругления на внешних углах.</summary>
-        private void BuildCoast()
-        {
-            Mesh mesh = CoastMesh.Build(_maze, Spacing, 0.05f, -0.55f, 1.25f, 3f);
-            if (mesh == null) return;
-
-            var host = new GameObject("Coast");
-            host.transform.SetParent(_root, false);
-            host.AddComponent<MeshFilter>().sharedMesh = mesh;
-            host.AddComponent<MeshRenderer>().sharedMaterial = _coastMaterial;
-        }
-
-        /// <summary>Склон в воду на каждом ребре суши, обращённом к морю.</summary>
-        private void BuildBeaches()
-        {
-            for (int room = 0; room < _maze.RoomCount; room++)
-            {
-                if (!_maze.IsOpen(room)) continue; // у скал нет песчаного пола — склон висел бы в воздухе
-
-                for (int side = 0; side < 4; side++)
-                {
-                    GridPos dir = FacingDirs[side];
-                    GridPos p = _maze.Rooms[room].Plus(dir);
-
-                    bool water = !_maze.InBounds(p.X, p.Y) || _maze.IsWater(_maze.IndexOf(p.X, p.Y));
-                    if (!water) continue;
-
-                    Vector3 offset = new Vector3(dir.X, 0f, dir.Y) * (Spacing * 0.5f);
-                    float yaw = Mathf.Atan2(dir.X, dir.Y) * Mathf.Rad2Deg;
-
-                    Spawn("Beach", _root, RoomPosition(room) + offset, yaw);
-                }
-            }
-        }
-
-        /// <summary>Стенки между проходимыми, но несвязанными клетками.</summary>
         /// <summary>Клетка касается воды — значит у неё влажный песок.</summary>
         private bool TouchesWater(int room)
         {
