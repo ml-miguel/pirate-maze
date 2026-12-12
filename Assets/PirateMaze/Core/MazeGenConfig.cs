@@ -9,9 +9,9 @@ namespace PirateMaze.Core
 
         /// <summary>
         /// Доля закрытых клеток: вода, скалы, заросли. 0 — ровный прямоугольник,
-        /// 0.12 — рваный остров с заливами, но суши много.
+        /// 0.18 — рваный остров с заливами при сохранении проходимости.
         /// </summary>
-        public float BlockedRatio = 0.12f;
+        public float BlockedRatio = 0.18f;
 
         /// <summary>Доля суши, занятая скалами и зарослями. Непроходимо, но это не море.</summary>
         public float RockRatio = 0.15f;
