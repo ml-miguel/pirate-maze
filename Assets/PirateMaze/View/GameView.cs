@@ -23,10 +23,11 @@ namespace PirateMaze.View
         public int DeadlineTurns = 42;
 
         [Header("Камера")]
-        public bool FirstPerson = true;
+        public bool FirstPerson = false;
         public float EyeHeight = 1.55f;
-        public float ThirdPersonDistance = 3.2f;
-        public float ThirdPersonHeight = 2.1f;
+        public float ThirdPersonBack = 1.8f;
+        public float ThirdPersonHeight = 2.3f;
+        public float ThirdPersonLookAt = 1.3f;
         public float CameraLerp = 8f;
 
         [Header("Пират")]
@@ -116,8 +117,7 @@ namespace PirateMaze.View
 
             if (_run.Over)
             {
-                if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame)
-                    DoAction(NewRun);
+                if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame) NewRun();
                 return;
             }
 
@@ -262,7 +262,7 @@ namespace PirateMaze.View
                     "Ceiling",
                     new Vector3(0f, WallHeight, 0f),
                     new Vector3(Spacing, 0.15f, Spacing),
-                    _ceilingMaterial);
+                    _ceilingMaterial).AddComponent<Blocker>();
 
                 for (int side = 0; side < 4; side++)
                 {
@@ -283,7 +283,8 @@ namespace PirateMaze.View
                 ? new Vector3(WallThickness, WallHeight, Spacing)
                 : new Vector3(Spacing, WallHeight, WallThickness);
 
-            Primitives.Cube(parent, "Wall", offset + new Vector3(0f, WallHeight * 0.5f, 0f), size, _wallMaterial);
+            Primitives.Cube(parent, "Wall", offset + new Vector3(0f, WallHeight * 0.5f, 0f), size, _wallMaterial)
+                .AddComponent<Blocker>();
         }
 
         private void BuildPlayer()
@@ -370,7 +371,8 @@ namespace PirateMaze.View
                 monsterRoot.transform.localPosition = RoomPosition(monster.Room);
 
                 string model = i % 2 == 0 ? "goblin" : "skeleton";
-                GameObject view = ModelLibrary.SpawnFitted(monsterRoot.transform, model, Vector3.zero, 1.35f, true, 0f);
+                float modelYaw = i % 2 == 0 ? 180f : 0f;
+                GameObject view = ModelLibrary.SpawnFitted(monsterRoot.transform, model, Vector3.zero, 1.35f, true, modelYaw);
 
                 if (view == null)
                 {
@@ -403,10 +405,21 @@ namespace PirateMaze.View
             }
             else
             {
-                Vector3 behind = look * Vector3.back;
-                targetPosition = roomPosition + Vector3.up * ThirdPersonHeight + behind * ThirdPersonDistance;
-                targetRotation = Quaternion.LookRotation(
-                    new Vector3(roomPosition.x, roomPosition.y + 1.1f, roomPosition.z) - targetPosition);
+                Vector3 head = roomPosition + Vector3.up * ThirdPersonLookAt;
+                Vector3 desired = roomPosition + Vector3.up * ThirdPersonHeight + look * Vector3.back * ThirdPersonBack;
+
+                Vector3 delta = desired - head;
+                float distance = delta.magnitude;
+
+                RaycastHit hit;
+                if (Physics.SphereCast(head, 0.22f, delta.normalized, out hit, distance, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.collider.GetComponentInParent<Blocker>() != null)
+                        desired = head + delta.normalized * Mathf.Max(0.35f, hit.distance - 0.05f);
+                }
+
+                targetPosition = desired;
+                targetRotation = Quaternion.LookRotation(head - targetPosition);
             }
 
             float speed = CameraLerp * Time.deltaTime;
@@ -430,7 +443,7 @@ namespace PirateMaze.View
                 Transform view = _monsterViews[i];
                 if (view == null) continue;
 
-                bool visible = monster.Alive && _revealed.Contains(monster.Room);
+                bool visible = monster.Alive && CanSee(RoomPosition(monster.Room) + Vector3.up * 0.6f);
                 view.gameObject.SetActive(visible);
                 if (!visible) continue;
 
@@ -454,6 +467,27 @@ namespace PirateMaze.View
         /// в первом лице стены сами ограничивают обзор, а спрятанная комната
         /// оставляла бы дыру в пустоту в конце коридора.
         /// </summary>
+        /// <summary>
+        /// Прямая видимость: взгляд перекрывают только стены и потолок.
+        /// Скрывать монстра просто по расстоянию нельзя — он пропадал на глазах.
+        /// </summary>
+        private bool CanSee(Vector3 point)
+        {
+            if (_camera == null) return false;
+
+            Vector3 eye = _camera.transform.position;
+            Vector3 delta = point - eye;
+            float distance = delta.magnitude;
+
+            if (distance < 0.01f) return true;
+            if (distance > 40f) return false;
+
+            RaycastHit hit;
+            if (!Physics.Raycast(eye, delta / distance, out hit, distance)) return true;
+
+            return hit.collider.GetComponentInParent<Blocker>() == null;
+        }
+
         private void UpdateVisibility()
         {
             if (_run.PlayerRoom != _lastPlayerRoom)
@@ -553,7 +587,6 @@ namespace PirateMaze.View
         private bool NewRun()
         {
             Seed++;
-            FirstPerson = true;
             Build();
             return true;
         }
@@ -635,7 +668,8 @@ namespace PirateMaze.View
             {
                 if (!_hudButtons[i].Rect.Contains(guiPoint)) continue;
 
-                DoAction(_hudButtons[i].Action);
+                // Без DoAction: перезапуск нужен как раз тогда, когда вылазка уже кончена.
+                _hudButtons[i].Action();
                 return;
             }
         }
