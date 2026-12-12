@@ -203,6 +203,12 @@ namespace PirateMaze.View
             public Vector3 B;
         }
 
+        /// <summary>Сглаженные петли береговой линии — общие для острова и пены.</summary>
+        public static List<List<Vector3>> BuildShoreLoops(Maze maze, float spacing, float topY)
+        {
+            return BuildLoops(maze, spacing, topY);
+        }
+
         private static List<List<Vector3>> BuildLoops(Maze maze, float spacing, float topY)
         {
             List<Edge> edges = CollectBoundary(maze, spacing, topY);

@@ -23,6 +23,24 @@ namespace PirateMaze.View
             return material;
         }
 
+        /// <summary>Прозрачный материал URP: переключение режима поверхности требует ручной настройки.</summary>
+        public static Material CreateTransparent(Color color, float alpha)
+        {
+            var material = CreateMaterial(new Color(color.r, color.g, color.b, alpha));
+
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_Smoothness", 0.75f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+            return material;
+        }
+
         public static GameObject Cube(Transform parent, string name, Vector3 position, Vector3 size, Material material)
         {
             return Make(PrimitiveType.Cube, parent, name, position, size, material);

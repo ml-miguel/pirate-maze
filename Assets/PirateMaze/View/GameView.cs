@@ -92,6 +92,8 @@ namespace PirateMaze.View
         private Material _sailMaterial;
         private Material _coastMaterial;
         private Material _groundMaterial;
+        private Material _foamMaterial;
+        private Material _shallowMaterial;
 
         private struct HudButton
         {
@@ -239,6 +241,7 @@ namespace PirateMaze.View
 
             BuildCells();
             BuildIsland();
+            BuildShore();
             BuildSea();
             BuildPickups();
             BuildMonsters();
@@ -280,10 +283,34 @@ namespace PirateMaze.View
             BuildHedges();
         }
 
+        /// <summary>Пена по линии воды и прозрачная отмель перед ней.</summary>
+        private void BuildShore()
+        {
+            // Уровень моря: остров опускается до -0.45, а поверхность воды на -0.41,
+            // поэтому видимая кромка лежит примерно в 0.85 м от береговой петли.
+            const float seaLevel = -0.41f;
+            float lineOffset = 0.85f;
+
+            ShoreMesh.Build(_maze, Spacing, 0.05f, seaLevel, lineOffset, 3f, out Mesh foam, out Mesh shallow);
+
+            AddMesh("Foam", foam, _foamMaterial);
+            AddMesh("Shallow", shallow, _shallowMaterial);
+        }
+
+        private void AddMesh(string name, Mesh mesh, Material material)
+        {
+            if (mesh == null) return;
+
+            var host = new GameObject(name);
+            host.transform.SetParent(_root, false);
+            host.AddComponent<MeshFilter>().sharedMesh = mesh;
+            host.AddComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
         /// <summary>Остров одной поверхностью: плато плавно уходит под воду, шва нет.</summary>
         private void BuildIsland()
         {
-            Mesh mesh = IslandMesh.Build(_maze, Spacing, 0.05f, -0.55f, 1.3f, 3f);
+            Mesh mesh = IslandMesh.Build(_maze, Spacing, 0.05f, -0.45f, 1.3f, 3f);
             if (mesh == null) return;
 
             var host = new GameObject("Island");
@@ -362,6 +389,8 @@ namespace PirateMaze.View
 
             GameObject sea = Spawn("Sea", _root, center, 0f);
             if (sea == null) return;
+
+            sea.AddComponent<WaterMotion>();
 
             float size = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 4f / 120f;
             sea.transform.localScale = new Vector3(size, 1f, size);
@@ -767,6 +796,9 @@ namespace PirateMaze.View
                 _groundMaterial.SetTexture("_BaseMap", dry);
                 _groundMaterial.SetColor("_BaseColor", Color.white);
             }
+
+            _foamMaterial = Primitives.CreateMaterial(new Color(0.97f, 0.99f, 1f));
+            _shallowMaterial = Primitives.CreateTransparent(new Color(0.32f, 0.80f, 0.80f), 0.30f);
         }
 
         // ---------- действия ----------
