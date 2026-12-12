@@ -295,6 +295,9 @@ namespace PirateMaze.View
 
             AddMesh("Foam", foam, _foamMaterial);
             AddMesh("Shallow", shallow, _shallowMaterial);
+
+            var foamMotion = GameObject.Find("Foam");
+            if (foamMotion != null) foamMotion.AddComponent<UvScroll>().Configure(new Vector2(0.05f, 0f));
         }
 
         private void AddMesh(string name, Mesh mesh, Material material)
@@ -391,6 +394,19 @@ namespace PirateMaze.View
             if (sea == null) return;
 
             sea.AddComponent<WaterMotion>();
+
+            var seaRenderer = sea.GetComponentInChildren<Renderer>();
+            Texture2D water = Resources.Load<Texture2D>("Textures/water");
+
+            if (seaRenderer != null && water != null)
+            {
+                Material seaMaterial = seaRenderer.material;
+                seaMaterial.SetTexture("_BaseMap", water);
+                seaMaterial.SetTextureScale("_BaseMap", new Vector2(6f, 6f));
+                seaMaterial.SetColor("_BaseColor", new Color(0.80f, 0.95f, 0.95f));
+
+                sea.AddComponent<UvScroll>().Configure(new Vector2(0.012f, 0.007f));
+            }
 
             float size = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 4f / 120f;
             sea.transform.localScale = new Vector3(size, 1f, size);
@@ -797,8 +813,23 @@ namespace PirateMaze.View
                 _groundMaterial.SetColor("_BaseColor", Color.white);
             }
 
-            _foamMaterial = Primitives.CreateMaterial(new Color(0.97f, 0.99f, 1f));
-            _shallowMaterial = Primitives.CreateTransparent(new Color(0.32f, 0.80f, 0.80f), 0.30f);
+            _foamMaterial = Primitives.CreateTransparent(Color.white, 1f);
+
+            Texture2D foamTex = Resources.Load<Texture2D>("Textures/foam");
+            if (foamTex != null)
+            {
+                _foamMaterial.SetTexture("_BaseMap", foamTex);
+                _foamMaterial.SetTextureScale("_BaseMap", new Vector2(2.5f, 1f));
+            }
+
+            _shallowMaterial = Primitives.CreateTransparent(new Color(0.45f, 0.90f, 0.88f), 0.35f);
+
+            Texture2D waterTex = Resources.Load<Texture2D>("Textures/water");
+            if (waterTex != null)
+            {
+                _shallowMaterial.SetTexture("_BaseMap", waterTex);
+                _shallowMaterial.SetTextureScale("_BaseMap", new Vector2(3f, 3f));
+            }
         }
 
         // ---------- действия ----------
