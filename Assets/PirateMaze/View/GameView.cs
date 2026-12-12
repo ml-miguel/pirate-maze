@@ -258,7 +258,7 @@ namespace PirateMaze.View
                 if (!_maze.IsOpen(room))
                 {
                     var rng = new Rng(room * 7919 + 13);
-                    Spawn("CellThicket", roomRoot.transform, Vector3.zero, rng.Next(4) * 90f);
+                    Spawn("Rock", roomRoot.transform, Vector3.zero, rng.Next(4) * 90f);
                     continue;
                 }
 
@@ -323,7 +323,7 @@ namespace PirateMaze.View
             var rng = new Rng(room * 31 + 7);
             if (rng.NextDouble() > 0.25) return;
 
-            string prefab = rng.Next(3) == 0 ? "Palm" : (rng.Next(2) == 0 ? "Rock" : "Bush");
+            string prefab = rng.Next(3) == 0 ? "Palm" : (rng.Next(2) == 0 ? "Pebble" : "Bush");
             float scale = 0.25f + (float)rng.NextDouble() * 0.2f;
 
             var offset = new Vector3(

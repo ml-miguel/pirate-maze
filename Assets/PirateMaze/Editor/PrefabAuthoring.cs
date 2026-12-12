@@ -35,7 +35,7 @@ namespace PirateMaze.EditorTools
             BuildCoin(gold);
             BuildSea(water);
 
-            BuildSingle("Rock", "rock", 1.0f);
+            BuildSingle("Pebble", "rock", 0.5f);
             BuildSingle("Bush", "bush", 1.0f);
             BuildSingle("Palm", "palm", 2.4f);
 
@@ -119,14 +119,16 @@ namespace PirateMaze.EditorTools
             Save(root, "CellThicket");
         }
 
-        /// <summary>Стенка между двумя проходимыми, но несвязанными клетками.</summary>
+        /// <summary>Стенка между двумя проходимыми, но несвязанными клетками: плотный ряд пальм.</summary>
         private static void BuildHedge()
         {
             var root = new GameObject("Hedge");
 
-            AddFitted(root.transform, "bush", new Vector3(-1.1f, 0f, 0f), 0.85f, 20f);
-            AddFitted(root.transform, "bush", new Vector3(0f, 0f, 0f), 0.95f, 110f);
-            AddFitted(root.transform, "bush", new Vector3(1.1f, 0f, 0f), 0.85f, 250f);
+            AddFitted(root.transform, "palms_triple", new Vector3(-1.05f, 0f, 0f), 2.3f, 15f);
+            AddFitted(root.transform, "palm_desert", new Vector3(0f, 0f, 0.1f), 2.5f, 75f);
+            AddFitted(root.transform, "palm_oasis", new Vector3(1.05f, 0f, -0.1f), 2.2f, 200f);
+            AddFitted(root.transform, "bush", new Vector3(0.35f, 0f, -0.45f), 0.9f, 110f);
+            AddFitted(root.transform, "bush", new Vector3(-0.4f, 0f, 0.45f), 0.8f, 20f);
 
             Save(root, "Hedge");
         }
