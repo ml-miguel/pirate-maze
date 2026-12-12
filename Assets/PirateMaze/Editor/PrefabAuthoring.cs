@@ -24,6 +24,9 @@ namespace PirateMaze.EditorTools
             Material dirt = CreateFlat("Dirt", new Color(0.48f, 0.40f, 0.30f));
             Material water = CreateFlat("Water", new Color(0.16f, 0.42f, 0.56f));
             Material gold = CreateFlat("Gold", new Color(1f, 0.82f, 0.25f));
+            Material foam = CreateFlat("Foam", new Color(0.95f, 0.97f, 1f));
+
+            BuildBeach(sand, foam);
 
             BuildCellSand(sand);
             BuildCellThicket();
@@ -86,7 +89,10 @@ namespace PirateMaze.EditorTools
         private static Material SaveMaterial(Material material, string name)
         {
             string path = Materials + name + ".mat";
-            AssetDatabase.DeleteAsset(path);
+
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null) return existing;
+
             AssetDatabase.CreateAsset(material, path);
             return AssetDatabase.LoadAssetAtPath<Material>(path);
         }
@@ -101,7 +107,7 @@ namespace PirateMaze.EditorTools
             tile.name = "Sand";
             tile.transform.SetParent(root.transform, false);
             tile.transform.localPosition = new Vector3(0f, -0.05f, 0f);
-            tile.transform.localScale = new Vector3(3.1f, 0.2f, 3.1f);
+            tile.transform.localScale = new Vector3(3.45f, 0.2f, 3.45f);
             tile.GetComponent<Renderer>().sharedMaterial = sand;
 
             Save(root, "CellSand");
@@ -181,6 +187,29 @@ namespace PirateMaze.EditorTools
             coin.GetComponent<Renderer>().sharedMaterial = gold;
 
             Save(root, "Coin");
+        }
+
+        /// <summary>Пляжная кромка: склон в воду и полоса пены у воды.</summary>
+        private static void BuildBeach(Material sand, Material foam)
+        {
+            var root = new GameObject("Beach");
+
+            var slope = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            slope.name = "Slope";
+            slope.transform.SetParent(root.transform, false);
+            slope.transform.localScale = new Vector3(3.45f, 0.15f, 1.6f);
+            slope.transform.localRotation = Quaternion.Euler(30f, 0f, 0f);
+            slope.transform.localPosition = new Vector3(0f, -0.4f, 0.69f);
+            slope.GetComponent<Renderer>().sharedMaterial = sand;
+
+            var foamStrip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            foamStrip.name = "Foam";
+            foamStrip.transform.SetParent(root.transform, false);
+            foamStrip.transform.localScale = new Vector3(3.45f, 0.05f, 0.22f);
+            foamStrip.transform.localPosition = new Vector3(0f, -0.43f, 0.74f);
+            foamStrip.GetComponent<Renderer>().sharedMaterial = foam;
+
+            Save(root, "Beach");
         }
 
         private static void BuildSingle(string prefabName, string modelName, float height)
@@ -295,10 +324,17 @@ namespace PirateMaze.EditorTools
             return null;
         }
 
+        /// <summary>Сохраняет префаб, только если его ещё нет: ручные правки не затираются.</summary>
         private static void Save(GameObject root, string name)
         {
             string path = Prefabs + name + ".prefab";
-            AssetDatabase.DeleteAsset(path);
+
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null)
+            {
+                Object.DestroyImmediate(root);
+                return;
+            }
+
             PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
         }

@@ -20,6 +20,7 @@ namespace PirateMaze.Core
             var maze = new Maze(config.Width, config.Height);
 
             GrowShape(maze, config, rng);
+            PokeRocks(maze, config, rng);
             CarveSpanningTree(maze, rng);
             AddCycles(maze, config, rng);
 
@@ -45,6 +46,7 @@ namespace PirateMaze.Core
             int startY = config.Height / 2;
             int start = maze.IndexOf(startX, startY);
 
+            maze.Land[start] = true;
             maze.Open[start] = true;
 
             var frontier = new List<int>();
@@ -58,8 +60,9 @@ namespace PirateMaze.Core
                 int cell = frontier[pick];
                 frontier.RemoveAt(pick);
 
-                if (maze.Open[cell]) continue;
+                if (maze.Land[cell]) continue;
 
+                maze.Land[cell] = true;
                 maze.Open[cell] = true;
                 opened++;
                 AddFrontier(maze, cell, frontier);
@@ -76,10 +79,106 @@ namespace PirateMaze.Core
                 if (!maze.InBounds(np.X, np.Y)) continue;
 
                 int n = maze.IndexOf(np.X, np.Y);
-                if (maze.Open[n]) continue;
+                if (maze.Land[n]) continue;
 
                 frontier.Add(n);
             }
+        }
+
+        /// <summary>Часть суши превращаем в скалы: непроходимо, но это всё ещё остров.</summary>
+        private static void PokeRocks(Maze maze, MazeGenConfig config, Rng rng)
+        {
+            int target = (int)Math.Round(maze.OpenCount * config.RockRatio);
+            if (target <= 0) return;
+
+            var candidates = new List<int>();
+
+            for (int i = 0; i < maze.RoomCount; i++)
+            {
+                if (!maze.IsOpen(i)) continue;
+                if (OpenNeighbours(maze, i) < 3) continue;
+                candidates.Add(i);
+            }
+
+            rng.Shuffle(candidates);
+
+            int removed = 0;
+
+            for (int i = 0; i < candidates.Count && removed < target; i++)
+            {
+                int cell = candidates[i];
+                if (!maze.IsOpen(cell)) continue;
+
+                maze.Open[cell] = false;
+
+                if (!IsOpenConnected(maze))
+                {
+                    maze.Open[cell] = true;
+                    continue;
+                }
+
+                removed++;
+            }
+        }
+
+        private static int OpenNeighbours(Maze maze, int room)
+        {
+            int count = 0;
+            GridPos p = maze.Rooms[room];
+
+            for (int d = 0; d < GridPos.Directions.Length; d++)
+            {
+                GridPos np = p.Plus(GridPos.Directions[d]);
+                if (!maze.InBounds(np.X, np.Y)) continue;
+
+                if (maze.IsOpen(maze.IndexOf(np.X, np.Y))) count++;
+            }
+
+            return count;
+        }
+
+        /// <summary>Скалы не должны разрезать остров на куски.</summary>
+        private static bool IsOpenConnected(Maze maze)
+        {
+            int start = -1;
+            int total = 0;
+
+            for (int i = 0; i < maze.RoomCount; i++)
+            {
+                if (!maze.IsOpen(i)) continue;
+                total++;
+                if (start < 0) start = i;
+            }
+
+            if (start < 0) return false;
+
+            var visited = new bool[maze.RoomCount];
+            var queue = new Queue<int>();
+            visited[start] = true;
+            queue.Enqueue(start);
+
+            int reached = 0;
+
+            while (queue.Count > 0)
+            {
+                int v = queue.Dequeue();
+                reached++;
+
+                GridPos p = maze.Rooms[v];
+                for (int d = 0; d < GridPos.Directions.Length; d++)
+                {
+                    GridPos np = p.Plus(GridPos.Directions[d]);
+                    if (!maze.InBounds(np.X, np.Y)) continue;
+
+                    int n = maze.IndexOf(np.X, np.Y);
+                    if (visited[n] || !maze.IsOpen(n)) continue;
+
+                    visited[n] = true;
+                    queue.Enqueue(n);
+                }
+            }
+
+            return reached == total;
         }
 
         /// <summary>Обход в глубину по открытым клеткам: длинные извилистые коридоры.</summary>

@@ -13,7 +13,13 @@ namespace PirateMaze.Core
 
         public readonly GridPos[] Rooms;
         public readonly List<Edge> Edges = new List<Edge>();
+
+        /// <summary>Проходимая клетка.</summary>
         public readonly bool[] Open;
+
+        /// <summary>Суша: проходимые клетки и скалы. Всё, что не суша, — море.</summary>
+        public readonly bool[] Land;
+
         public readonly int Width;
         public readonly int Height;
 
@@ -32,6 +38,7 @@ namespace PirateMaze.Core
             Height = height;
             Rooms = new GridPos[width * height];
             Open = new bool[Rooms.Length];
+            Land = new bool[Rooms.Length];
             _links = new List<int>[Rooms.Length];
 
             for (int i = 0; i < Rooms.Length; i++)
@@ -64,6 +71,17 @@ namespace PirateMaze.Core
         public bool IsOpen(int room)
         {
             return room >= 0 && room < Open.Length && Open[room];
+        }
+
+        public bool IsLand(int room)
+        {
+            return room >= 0 && room < Land.Length && Land[room];
+        }
+
+        /// <summary>Море: клетка не входит в остров.</summary>
+        public bool IsWater(int room)
+        {
+            return room >= 0 && room < Land.Length && !Land[room];
         }
 
         public int IndexOf(int x, int y)

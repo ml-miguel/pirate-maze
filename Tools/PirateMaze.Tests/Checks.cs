@@ -108,14 +108,19 @@ namespace PirateMaze.Tests
                 Maze maze = MazeGenerator.Generate(new MazeGenConfig(8, 6, seed, 0.2f));
 
                 double expected = maze.RoomCount * 0.75;
-                double actual = maze.OpenCount;
+                double actual = 0;
+
+                for (int i = 0; i < maze.RoomCount; i++)
+                {
+                    if (maze.IsLand(i)) actual++;
+                }
 
                 if (Math.Abs(actual - expected) > expected * 0.15)
-                    throw new Exception("seed " + seed + ": открыто " + actual + " из " + maze.RoomCount + ", ждали около " + expected);
+                    throw new Exception("seed " + seed + ": суши " + actual + " из " + maze.RoomCount + ", ждали около " + expected);
 
                 for (int x = 0; x < maze.Width; x++)
                 {
-                    if (maze.IsOpen(maze.IndexOf(x, 0))) continue;
+                    if (maze.IsLand(maze.IndexOf(x, 0))) continue;
                     ragged++;
                     break;
                 }
@@ -139,14 +144,23 @@ namespace PirateMaze.Tests
 
         private static string CycleRankMatches()
         {
+            int total = 0;
+
             for (int seed = 1; seed <= 50; seed++)
             {
                 Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, seed, 0.2f));
                 int expected = (int)Math.Round((maze.OpenCount - 1) * 0.2);
-                if (maze.CycleRank != expected)
-                    throw new Exception("seed " + seed + ": циклов " + maze.CycleRank + ", ждали " + expected);
+
+                // Скалы съедают часть соседних пар, поэтому циклов может быть
+                // меньше запланированного, но больше — никогда.
+                if (maze.CycleRank > expected)
+                    throw new Exception("seed " + seed + ": циклов " + maze.CycleRank + ", больше ожидаемых " + expected);
+
+                total += maze.CycleRank;
             }
-            return "6x5, ratio 0.2 -> 6 циклов";
+
+            if (total == 0) throw new Exception("ни одного цикла не добавилось");
+            return "суммарно " + total + " циклов на 50 лабиринтов";
         }
 
         private static string Deterministic()

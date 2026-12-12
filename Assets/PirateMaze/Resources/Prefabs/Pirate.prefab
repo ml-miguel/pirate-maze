@@ -606,13 +606,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2208284410939471374}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0.0012936435, y: 0.02676482, z: 0.11621921}
-  m_LocalScale: {x: 1.413901, y: 1.413901, z: 1.413901}
+  m_LocalRotation: {x: -0.13501182, y: 4.9953503e-18, z: -3.4261826e-16, w: 0.990844}
+  m_LocalPosition: {x: 2.212023e-11, y: 0.13698144, z: 0.07954955}
+  m_LocalScale: {x: 0.7, y: 0.8, z: 0.7}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 6354750509488144914}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: -15.519, y: 0, z: 0}
 --- !u!33 &9080585173057537490
 MeshFilter:
   m_ObjectHideFlags: 0
