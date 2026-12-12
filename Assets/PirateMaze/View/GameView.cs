@@ -117,6 +117,14 @@ namespace PirateMaze.View
             UpdateVisuals();
             RebuildHud();
 
+            // HUD обрабатываем и после конца вылазки: кнопка перезапуска живёт там.
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                Vector2 mouse = Mouse.current.position.ReadValue();
+                var guiPoint = new Vector2(mouse.x, Screen.height - mouse.y);
+                if (HudRect.Contains(guiPoint)) HandleHudClick(guiPoint);
+            }
+
             if (_run.Over)
             {
                 if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame) NewRun();
@@ -124,14 +132,6 @@ namespace PirateMaze.View
             }
 
             HandleKeyboard();
-
-            if (Mouse.current == null) return;
-            if (!Mouse.current.leftButton.wasPressedThisFrame) return;
-
-            Vector2 mouse = Mouse.current.position.ReadValue();
-            var guiPoint = new Vector2(mouse.x, Screen.height - mouse.y);
-
-            if (HudRect.Contains(guiPoint)) HandleHudClick(guiPoint);
         }
 
         private void LateUpdate()
@@ -244,6 +244,8 @@ namespace PirateMaze.View
         /// </summary>
         private void BuildCells()
         {
+            float cell = Spacing - 0.3f;
+
             for (int room = 0; room < _maze.RoomCount; room++)
             {
                 GameObject roomRoot = new GameObject("Cell " + room);
@@ -262,8 +264,27 @@ namespace PirateMaze.View
                     roomRoot.transform,
                     "Sand",
                     new Vector3(0f, -0.05f, 0f),
-                    new Vector3(Spacing, 0.2f, Spacing),
+                    new Vector3(cell, 0.2f, cell),
                     _tileMaterial);
+            }
+
+            // Мостики только там, где проход есть. Между несвязанными клетками
+            // остаётся щель с водой — иначе не отличить проход от невидимой стены.
+            for (int i = 0; i < _maze.Edges.Count; i++)
+            {
+                Maze.Edge edge = _maze.Edges[i];
+
+                Vector3 from = RoomPosition(edge.A);
+                Vector3 to = RoomPosition(edge.B);
+                Vector3 middle = (from + to) * 0.5f;
+
+                bool horizontal = Mathf.Abs(from.x - to.x) > 0.01f;
+
+                Vector3 size = horizontal
+                    ? new Vector3(0.44f, 0.2f, cell)
+                    : new Vector3(cell, 0.2f, 0.44f);
+
+                Primitives.Cube(_root, "Bridge", new Vector3(middle.x, -0.05f, middle.z), size, _tileMaterial);
             }
         }
 

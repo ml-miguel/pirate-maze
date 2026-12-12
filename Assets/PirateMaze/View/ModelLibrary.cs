@@ -12,14 +12,6 @@ namespace PirateMaze.View
     {
         private static Shader _urpLit;
 
-        private static readonly string[] IdleStates =
-        {
-            "rig_Anim,Idle",
-            "Idle",
-            "idle",
-            "Idle 0"
-        };
-
         public static GameObject Prefab(string name)
         {
             return Resources.Load<GameObject>("Models/" + name);
@@ -115,12 +107,13 @@ namespace PirateMaze.View
         }
 
         /// <summary>
-        /// Анимационные контроллеры из паков запускают что попало (гоблин падал
-        /// замертво), поэтому глушим root motion и включаем покой.
+        /// Анимационные контроллеры из паков сами уводят модель в атаку или смерть,
+        /// поэтому играем клип покоя напрямую, в обход контроллера.
         /// </summary>
         private static void PlayIdle(GameObject root)
         {
             Animator[] animators = root.GetComponentsInChildren<Animator>();
+
             for (int i = 0; i < animators.Length; i++)
             {
                 Animator animator = animators[i];
@@ -128,19 +121,32 @@ namespace PirateMaze.View
 
                 if (animator.runtimeAnimatorController == null) continue;
 
-                for (int s = 0; s < IdleStates.Length; s++)
+                AnimationClip idle = FindIdleClip(animator);
+                if (idle == null)
                 {
-                    int hash = Animator.StringToHash(IdleStates[s]);
-                    if (!animator.HasState(0, hash)) continue;
-
-                    animator.Play(hash, 0, 0f);
-                    animator.Update(0f);
-                    return;
+                    animator.enabled = false;
+                    continue;
                 }
 
-                // Покоя не нашлось — лучше замереть в позе покоя, чем играть смерть.
-                animator.enabled = false;
+                AnimPlayback playback = animator.gameObject.AddComponent<AnimPlayback>();
+                playback.Play(animator, idle);
             }
+        }
+
+        private static AnimationClip FindIdleClip(Animator animator)
+        {
+            AnimationClip[] clips = animator.runtimeAnimatorController.animationClips;
+
+            for (int i = 0; i < clips.Length; i++)
+            {
+                string name = clips[i].name.ToLowerInvariant();
+                if (!name.Contains("idle")) continue;
+                if (name.Contains("walk") || name.Contains("die") || name.Contains("attack")) continue;
+
+                return clips[i];
+            }
+
+            return null;
         }
 
         private static Transform FindBone(GameObject root, string boneName)
