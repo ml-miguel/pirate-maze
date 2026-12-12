@@ -4,8 +4,9 @@ using System.Collections.Generic;
 namespace PirateMaze.Core
 {
     /// <summary>
-    /// Генератор лабиринта-графа: случайное остовное дерево (обход в глубину),
-    /// затем лишние рёбра — они и создают циклы и короткие пути.
+    /// Генератор лабиринта: сначала выращиваем связную форму случайным заливом
+    /// от центра (остров), затем внутри неё — остовное дерево и лишние рёбра.
+    /// Прямоугольник получается только при BlockedRatio = 0.
     /// </summary>
     public static class MazeGenerator
     {
@@ -18,6 +19,7 @@ namespace PirateMaze.Core
             var rng = new Rng(config.Seed);
             var maze = new Maze(config.Width, config.Height);
 
+            GrowShape(maze, config, rng);
             CarveSpanningTree(maze, rng);
             AddCycles(maze, config, rng);
 
@@ -28,15 +30,78 @@ namespace PirateMaze.Core
             return maze;
         }
 
-        /// <summary>Обход в глубину: получаем длинные извилистые коридоры, как в лабиринте.</summary>
+        /// <summary>
+        /// Случайный залив от центра: открываем по одной клетке с границы роста.
+        /// Форма выходит рваная, а связность обеспечена самим способом роста.
+        /// </summary>
+        private static void GrowShape(Maze maze, MazeGenConfig config, Rng rng)
+        {
+            int total = maze.RoomCount;
+            int target = (int)Math.Round(total * (1.0 - config.BlockedRatio));
+            if (target < 4) target = 4;
+            if (target > total) target = total;
+
+            int startX = config.Width / 2;
+            int startY = config.Height / 2;
+            int start = maze.IndexOf(startX, startY);
+
+            maze.Open[start] = true;
+
+            var frontier = new List<int>();
+            AddFrontier(maze, start, frontier);
+
+            int opened = 1;
+
+            while (opened < target && frontier.Count > 0)
+            {
+                int pick = rng.Next(frontier.Count);
+                int cell = frontier[pick];
+                frontier.RemoveAt(pick);
+
+                if (maze.Open[cell]) continue;
+
+                maze.Open[cell] = true;
+                opened++;
+                AddFrontier(maze, cell, frontier);
+            }
+        }
+
+        private static void AddFrontier(Maze maze, int cell, List<int> frontier)
+        {
+            GridPos p = maze.Rooms[cell];
+
+            for (int d = 0; d < GridPos.Directions.Length; d++)
+            {
+                GridPos np = p.Plus(GridPos.Directions[d]);
+                if (!maze.InBounds(np.X, np.Y)) continue;
+
+                int n = maze.IndexOf(np.X, np.Y);
+                if (maze.Open[n]) continue;
+
+                frontier.Add(n);
+            }
+        }
+
+        /// <summary>Обход в глубину по открытым клеткам: длинные извилистые коридоры.</summary>
         private static void CarveSpanningTree(Maze maze, Rng rng)
         {
+            int start = -1;
+            for (int i = 0; i < maze.RoomCount; i++)
+            {
+                if (maze.IsOpen(i))
+                {
+                    start = i;
+                    break;
+                }
+            }
+            if (start < 0) return;
+
             var visited = new bool[maze.RoomCount];
             var stack = new Stack<int>();
             var candidates = new List<int>(4);
 
-            visited[0] = true;
-            stack.Push(0);
+            visited[start] = true;
+            stack.Push(start);
 
             while (stack.Count > 0)
             {
@@ -48,8 +113,10 @@ namespace PirateMaze.Core
                 {
                     GridPos np = p.Plus(GridPos.Directions[d]);
                     if (!maze.InBounds(np.X, np.Y)) continue;
+
                     int n = maze.IndexOf(np.X, np.Y);
-                    if (visited[n]) continue;
+                    if (!maze.IsOpen(n) || visited[n]) continue;
+
                     candidates.Add(n);
                 }
 
@@ -66,28 +133,30 @@ namespace PirateMaze.Core
             }
         }
 
-        /// <summary>Добавляем рёбра, которых нет в дереве. Каждое даёт ровно один новый цикл.</summary>
+        /// <summary>Добавляем рёбра, которых нет в дереве. Каждое даёт ровно один цикл.</summary>
         private static void AddCycles(Maze maze, MazeGenConfig config, Rng rng)
         {
-            int target = (int)Math.Round((maze.RoomCount - 1) * config.ExtraEdgeRatio);
+            int target = (int)Math.Round((maze.OpenCount - 1) * config.ExtraEdgeRatio);
             if (target <= 0) return;
 
             var candidates = new List<Maze.Edge>();
+
             for (int y = 0; y < maze.Height; y++)
             {
                 for (int x = 0; x < maze.Width; x++)
                 {
                     int a = maze.IndexOf(x, y);
+                    if (!maze.IsOpen(a)) continue;
 
                     if (x + 1 < maze.Width)
                     {
                         int b = maze.IndexOf(x + 1, y);
-                        if (!maze.AreLinked(a, b)) candidates.Add(new Maze.Edge(a, b));
+                        if (maze.IsOpen(b) && !maze.AreLinked(a, b)) candidates.Add(new Maze.Edge(a, b));
                     }
                     if (y + 1 < maze.Height)
                     {
                         int b = maze.IndexOf(x, y + 1);
-                        if (!maze.AreLinked(a, b)) candidates.Add(new Maze.Edge(a, b));
+                        if (maze.IsOpen(b) && !maze.AreLinked(a, b)) candidates.Add(new Maze.Edge(a, b));
                     }
                 }
             }
@@ -102,12 +171,30 @@ namespace PirateMaze.Core
             }
         }
 
-        /// <summary>Корабль ставим на край карты: он стоит у берега.</summary>
+        /// <summary>Корабль — на открытой клетке у берега: море рядом, но не под ногами.</summary>
         private static int PickShipRoom(Maze maze, Rng rng)
         {
-            List<int> border = maze.BorderRooms();
-            if (border.Count == 0) return 0;
-            return border[rng.Next(border.Count)];
+            var best = new List<int>();
+            int bestScore = int.MaxValue;
+
+            for (int i = 0; i < maze.RoomCount; i++)
+            {
+                if (!maze.IsOpen(i)) continue;
+
+                GridPos p = maze.Rooms[i];
+                int score = Math.Min(Math.Min(p.X, maze.Width - 1 - p.X), Math.Min(p.Y, maze.Height - 1 - p.Y));
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best.Clear();
+                }
+
+                if (score == bestScore) best.Add(i);
+            }
+
+            if (best.Count == 0) return 0;
+            return best[rng.Next(best.Count)];
         }
 
         private static int MaxOf(int[] values)

@@ -3,9 +3,9 @@ using System.Collections.Generic;
 namespace PirateMaze.Core
 {
     /// <summary>
-    /// Лабиринт как граф комнат. Комнаты лежат на сетке, ребро = проход между
-    /// соседними по стороне комнатами. Рёбер намеренно больше, чем V-1:
-    /// лишние рёбра — это циклы, без них возврат к кораблю превращается в тягомотину.
+    /// Лабиринт как граф комнат. Клетки бывают проходимые и закрытые — вода,
+    /// скалы, заросли. Закрытые не имеют проходов и не достижимы.
+    /// Рёбер намеренно больше, чем V-1: лишние рёбра — это циклы.
     /// </summary>
     public sealed class Maze
     {
@@ -13,6 +13,7 @@ namespace PirateMaze.Core
 
         public readonly GridPos[] Rooms;
         public readonly List<Edge> Edges = new List<Edge>();
+        public readonly bool[] Open;
         public readonly int Width;
         public readonly int Height;
 
@@ -30,6 +31,7 @@ namespace PirateMaze.Core
             Width = width;
             Height = height;
             Rooms = new GridPos[width * height];
+            Open = new bool[Rooms.Length];
             _links = new List<int>[Rooms.Length];
 
             for (int i = 0; i < Rooms.Length; i++)
@@ -44,6 +46,24 @@ namespace PirateMaze.Core
         public int RoomCount
         {
             get { return Rooms.Length; }
+        }
+
+        public int OpenCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < Open.Length; i++)
+                {
+                    if (Open[i]) count++;
+                }
+                return count;
+            }
+        }
+
+        public bool IsOpen(int room)
+        {
+            return room >= 0 && room < Open.Length && Open[room];
         }
 
         public int IndexOf(int x, int y)
@@ -63,12 +83,14 @@ namespace PirateMaze.Core
 
         public bool AreLinked(int a, int b)
         {
+            if (!IsOpen(a) || !IsOpen(b)) return false;
             return _links[a].Contains(b);
         }
 
         public void Link(int a, int b)
         {
-            if (a == b || AreLinked(a, b)) return;
+            if (a == b || !IsOpen(a) || !IsOpen(b) || AreLinked(a, b)) return;
+
             _links[a].Add(b);
             _links[b].Add(a);
             Edges.Add(new Edge(a, b));
@@ -85,12 +107,12 @@ namespace PirateMaze.Core
             var result = new List<int>();
             for (int i = 0; i < RoomCount; i++)
             {
-                if (_links[i].Count == 1) result.Add(i);
+                if (IsOpen(i) && _links[i].Count == 1) result.Add(i);
             }
             return result;
         }
 
-        /// <summary>Комнаты на краю карты (там логично ставить корабль).</summary>
+        /// <summary>Проходимые комнаты на краю карты (там логично ставить корабль).</summary>
         public List<int> BorderRooms()
         {
             var result = new List<int>();
@@ -98,18 +120,22 @@ namespace PirateMaze.Core
             {
                 for (int x = 0; x < Width; x++)
                 {
-                    if (x == 0 || y == 0 || x == Width - 1 || y == Height - 1)
-                        result.Add(IndexOf(x, y));
+                    if (x != 0 && y != 0 && x != Width - 1 && y != Height - 1) continue;
+
+                    int room = IndexOf(x, y);
+                    if (IsOpen(room)) result.Add(room);
                 }
             }
             return result;
         }
 
-        /// <summary>Поиск в ширину. Недостижимые комнаты получают -1.</summary>
+        /// <summary>Поиск в ширину по проходимым комнатам. Остальные получают -1.</summary>
         public int[] Distances(int from)
         {
             var dist = new int[RoomCount];
             for (int i = 0; i < dist.Length; i++) dist[i] = -1;
+
+            if (!IsOpen(from)) return dist;
 
             var queue = new Queue<int>();
             dist[from] = 0;
@@ -119,10 +145,13 @@ namespace PirateMaze.Core
             {
                 int v = queue.Dequeue();
                 IReadOnlyList<int> neighbours = _links[v];
+
                 for (int i = 0; i < neighbours.Count; i++)
                 {
                     int n = neighbours[i];
                     if (dist[n] != -1) continue;
+                    if (!IsOpen(n)) continue;
+
                     dist[n] = dist[v] + 1;
                     queue.Enqueue(n);
                 }
@@ -130,12 +159,25 @@ namespace PirateMaze.Core
             return dist;
         }
 
+        /// <summary>Все проходимые комнаты достижимы друг из друга.</summary>
         public bool IsConnected()
         {
-            int[] dist = Distances(0);
+            int start = -1;
+            for (int i = 0; i < RoomCount; i++)
+            {
+                if (IsOpen(i))
+                {
+                    start = i;
+                    break;
+                }
+            }
+
+            if (start < 0) return false;
+
+            int[] dist = Distances(start);
             for (int i = 0; i < dist.Length; i++)
             {
-                if (dist[i] < 0) return false;
+                if (IsOpen(i) && dist[i] < 0) return false;
             }
             return true;
         }
@@ -143,7 +185,12 @@ namespace PirateMaze.Core
         /// <summary>Число независимых циклов связного графа: E - V + 1.</summary>
         public int CycleRank
         {
-            get { return Edges.Count - RoomCount + 1; }
+            get
+            {
+                int rooms = OpenCount;
+                if (rooms <= 0) return 0;
+                return Edges.Count - rooms + 1;
+            }
         }
 
         public readonly struct Edge

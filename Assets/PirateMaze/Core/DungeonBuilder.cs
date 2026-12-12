@@ -51,6 +51,7 @@ namespace PirateMaze.Core
             for (int i = 0; i < maze.RoomCount; i++)
             {
                 if (i == maze.ShipRoom) continue;
+                if (!maze.IsOpen(i)) continue;
                 rooms.Add(i);
             }
 
@@ -70,6 +71,7 @@ namespace PirateMaze.Core
             for (int i = 0; i < maze.RoomCount; i++)
             {
                 if (i == maze.ShipRoom) continue;
+                if (!maze.IsOpen(i)) continue;
                 if (maze.DistanceFromShip[i] < 2) continue;
                 spawnable.Add(i);
             }

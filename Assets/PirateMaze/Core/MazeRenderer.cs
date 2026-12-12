@@ -22,6 +22,13 @@ namespace PirateMaze.Core
             for (int room = 0; room < maze.RoomCount; room++)
             {
                 GridPos p = maze.Rooms[room];
+
+                if (!maze.IsOpen(room))
+                {
+                    cells[p.X * 2 + 1, p.Y * 2 + 1] = '~';
+                    continue;
+                }
+
                 cells[p.X * 2 + 1, p.Y * 2 + 1] = ' ';
 
                 IReadOnlyList<int> links = maze.Links(room);

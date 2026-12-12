@@ -31,7 +31,8 @@ namespace PirateMaze.Tests
             Console.WriteLine("== Лабиринт 7x5, лишних рёбер 20% ==");
 
             Maze maze = MazeGenerator.Generate(new MazeGenConfig(7, 5, 2024, 0.2f));
-            Console.WriteLine("комнат: " + maze.RoomCount
+            Console.WriteLine("клеток: " + maze.RoomCount
+                              + ", из них проходимых: " + maze.OpenCount
                               + ", рёбер: " + maze.Edges.Count
                               + ", независимых циклов: " + maze.CycleRank
                               + ", глубина от корабля: " + maze.MaxDistance);

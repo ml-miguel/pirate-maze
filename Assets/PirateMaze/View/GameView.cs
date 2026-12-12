@@ -25,9 +25,9 @@ namespace PirateMaze.View
         [Header("Камера")]
         public bool FirstPerson = false;
         public float EyeHeight = 1.55f;
-        public float ThirdPersonBack = 1.8f;
-        public float ThirdPersonHeight = 2.3f;
-        public float ThirdPersonLookAt = 1.3f;
+        public float ThirdPersonBack = 3.0f;
+        public float ThirdPersonHeight = 3.2f;
+        public float ThirdPersonLookAt = 0.6f;
         public float CameraLerp = 8f;
 
         [Header("Пират")]
@@ -74,6 +74,8 @@ namespace PirateMaze.View
         private Light _torch;
 
         private Material _tileMaterial;
+        private Material _dirtMaterial;
+        private Material _waterMaterial;
         private Material _wallMaterial;
         private Material _ceilingMaterial;
         private Material _shipMaterial;
@@ -224,6 +226,7 @@ namespace PirateMaze.View
             _facing = OpenFacing(_run.PlayerRoom);
 
             BuildCells();
+            BuildSea();
             BuildPickups();
             BuildMonsters();
             BuildPlayer();
@@ -235,40 +238,75 @@ namespace PirateMaze.View
             UpdateCamera();
         }
 
-        /// <summary>Клетки стыкуются вплотную, стены — только там, где нет прохода.</summary>
+        /// <summary>
+        /// Остров: открытые клетки — песок, закрытые — скалы и заросли.
+        /// Ни стен, ни потолка: границу держат непроходимые клетки.
+        /// </summary>
         private void BuildCells()
         {
             for (int room = 0; room < _maze.RoomCount; room++)
             {
-                GameObject roomRoot = new GameObject("Room " + room);
+                GameObject roomRoot = new GameObject("Cell " + room);
                 roomRoot.transform.SetParent(_root, false);
                 roomRoot.transform.localPosition = RoomPosition(room);
 
                 _roomObjects.Add(roomRoot);
 
-                GameObject floor = ModelLibrary.SpawnFitted(roomRoot.transform, "ground", Vector3.zero, Spacing, false, 0f);
-                if (floor == null)
+                if (!_maze.IsOpen(room))
                 {
-                    Primitives.Cube(
-                        roomRoot.transform,
-                        "Floor",
-                        new Vector3(0f, -0.05f, 0f),
-                        new Vector3(Spacing, 0.2f, Spacing),
-                        _tileMaterial);
+                    BuildObstacle(roomRoot.transform, room);
+                    continue;
                 }
 
                 Primitives.Cube(
                     roomRoot.transform,
-                    "Ceiling",
-                    new Vector3(0f, WallHeight, 0f),
-                    new Vector3(Spacing, 0.15f, Spacing),
-                    _ceilingMaterial).AddComponent<Blocker>();
+                    "Sand",
+                    new Vector3(0f, -0.05f, 0f),
+                    new Vector3(Spacing, 0.2f, Spacing),
+                    _tileMaterial);
+            }
+        }
 
-                for (int side = 0; side < 4; side++)
-                {
-                    if (NeighbourRoom(room, side) >= 0) continue;
-                    BuildWall(roomRoot.transform, side);
-                }
+        /// <summary>Море вокруг острова: без него плиты висят в небе.</summary>
+        private void BuildSea()
+        {
+            float width = _maze.Width * Spacing * 4f;
+            float depth = _maze.Height * Spacing * 4f;
+
+            Vector3 center = new Vector3(
+                (_maze.Width - 1) * Spacing * 0.5f,
+                -0.45f,
+                (_maze.Height - 1) * Spacing * 0.5f);
+
+            Primitives.Cube(_root, "Sea", center, new Vector3(width, 0.1f, depth), _waterMaterial);
+        }
+
+        private void BuildObstacle(Transform parent, int room)
+        {
+            Primitives.Cube(
+                parent,
+                "Dirt",
+                new Vector3(0f, -0.05f, 0f),
+                new Vector3(Spacing, 0.2f, Spacing),
+                _dirtMaterial);
+
+            var rng = new Rng(room * 7919 + 13);
+            int kind = rng.Next(3);
+
+            string model = kind == 0 ? "palm" : (kind == 1 ? "rock" : "bush");
+            float height = kind == 0 ? 3.0f : (kind == 1 ? 1.7f : 1.1f);
+            float yaw = rng.Next(4) * 90f;
+
+            GameObject view = ModelLibrary.SpawnFitted(parent, model, Vector3.zero, height, true, yaw);
+
+            if (view == null)
+            {
+                Primitives.Cube(
+                    parent,
+                    "Rock",
+                    new Vector3(0f, 0.6f, 0f),
+                    new Vector3(1.7f, 1.2f, 1.7f),
+                    _wallMaterial);
             }
         }
 
@@ -524,7 +562,7 @@ namespace PirateMaze.View
             _camera.nearClipPlane = 0.05f;
             _camera.farClipPlane = 120f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
+            _camera.backgroundColor = new Color(0.52f, 0.74f, 0.92f);
         }
 
         private void EnsureLight()
@@ -537,20 +575,20 @@ namespace PirateMaze.View
             }
 
             sun.type = LightType.Directional;
-            sun.intensity = 0.9f;
+            sun.intensity = 1.3f;
             sun.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
 
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.56f, 0.54f, 0.50f);
+            RenderSettings.ambientLight = new Color(0.55f, 0.57f, 0.60f);
 
             var torchObject = new GameObject("Torch");
             torchObject.transform.SetParent(transform, false);
 
             _torch = torchObject.AddComponent<Light>();
             _torch.type = LightType.Point;
-            _torch.range = 20f;
-            _torch.intensity = 4.5f;
+            _torch.range = 0f;
+            _torch.intensity = 0f;
             _torch.color = new Color(1f, 0.86f, 0.66f);
             _torch.shadows = LightShadows.Soft;
         }
@@ -559,7 +597,9 @@ namespace PirateMaze.View
         {
             if (_tileMaterial != null) return;
 
-            _tileMaterial = Primitives.CreateMaterial(new Color(0.72f, 0.62f, 0.45f));
+            _tileMaterial = Primitives.CreateMaterial(new Color(0.87f, 0.79f, 0.58f));
+            _dirtMaterial = Primitives.CreateMaterial(new Color(0.48f, 0.40f, 0.30f));
+            _waterMaterial = Primitives.CreateMaterial(new Color(0.16f, 0.42f, 0.56f));
             _wallMaterial = Primitives.CreateMaterial(new Color(0.34f, 0.31f, 0.28f));
             _ceilingMaterial = Primitives.CreateMaterial(new Color(0.18f, 0.17f, 0.17f));
             _shipMaterial = Primitives.CreateMaterial(new Color(0.28f, 0.44f, 0.62f));

@@ -17,6 +17,8 @@ namespace PirateMaze.Tests
             Check("генератор: число циклов соответствует настройке", CycleRankMatches);
             Check("генератор: одинаковый seed даёт одинаковый лабиринт", Deterministic);
             Check("генератор: ratio=0 даёт дерево без циклов", TreeHasNoCycles);
+            Check("генератор: закрытые клетки не имеют проходов", ClosedCellsHaveNoLinks);
+            Check("генератор: форма не прямоугольная", ShapeIsOrganic);
 
             Check("движение: нельзя пройти сквозь стену", CannotWalkThroughWalls);
 
@@ -66,18 +68,61 @@ namespace PirateMaze.Tests
         {
             for (int seed = 1; seed <= 200; seed++)
             {
-                var config = new MazeGenConfig(4 + seed % 5, 3 + seed % 4, seed, 0.2f);
+                var config = new MazeGenConfig(5 + seed % 4, 4 + seed % 3, seed, 0.2f);
                 Maze maze = MazeGenerator.Generate(config);
 
                 if (!maze.IsConnected()) throw new Exception("seed " + seed + ": граф несвязен");
 
                 for (int i = 0; i < maze.DistanceFromShip.Length; i++)
                 {
+                    if (!maze.IsOpen(i)) continue;
                     if (maze.DistanceFromShip[i] < 0)
-                        throw new Exception("seed " + seed + ": комната " + i + " недостижима");
+                        throw new Exception("seed " + seed + ": открытая комната " + i + " недостижима");
                 }
             }
             return "200 лабиринтов";
+        }
+
+        private static string ClosedCellsHaveNoLinks()
+        {
+            for (int seed = 1; seed <= 100; seed++)
+            {
+                Maze maze = MazeGenerator.Generate(new MazeGenConfig(7, 6, seed, 0.2f));
+
+                for (int i = 0; i < maze.RoomCount; i++)
+                {
+                    if (maze.IsOpen(i)) continue;
+                    if (maze.Degree(i) != 0)
+                        throw new Exception("seed " + seed + ": закрытая клетка " + i + " имеет проход");
+                }
+            }
+            return "100 лабиринтов";
+        }
+
+        private static string ShapeIsOrganic()
+        {
+            int ragged = 0;
+
+            for (int seed = 1; seed <= 100; seed++)
+            {
+                Maze maze = MazeGenerator.Generate(new MazeGenConfig(8, 6, seed, 0.2f));
+
+                double expected = maze.RoomCount * 0.75;
+                double actual = maze.OpenCount;
+
+                if (Math.Abs(actual - expected) > expected * 0.15)
+                    throw new Exception("seed " + seed + ": открыто " + actual + " из " + maze.RoomCount + ", ждали около " + expected);
+
+                for (int x = 0; x < maze.Width; x++)
+                {
+                    if (maze.IsOpen(maze.IndexOf(x, 0))) continue;
+                    ragged++;
+                    break;
+                }
+            }
+
+            if (ragged < 90) throw new Exception("прямоугольников слишком много: " + ragged + " из 100");
+            return "рваных берегов: " + ragged + " из 100";
         }
 
         private static string ShipOnBorder()
@@ -97,7 +142,7 @@ namespace PirateMaze.Tests
             for (int seed = 1; seed <= 50; seed++)
             {
                 Maze maze = MazeGenerator.Generate(new MazeGenConfig(6, 5, seed, 0.2f));
-                int expected = (int)Math.Round((maze.RoomCount - 1) * 0.2);
+                int expected = (int)Math.Round((maze.OpenCount - 1) * 0.2);
                 if (maze.CycleRank != expected)
                     throw new Exception("seed " + seed + ": циклов " + maze.CycleRank + ", ждали " + expected);
             }
@@ -236,6 +281,7 @@ namespace PirateMaze.Tests
             int flooded = 0;
             for (int room = 0; room < maze.RoomCount; room++)
             {
+                if (!maze.IsOpen(room)) continue;
                 if (!pressure.IsFlooded(run, room)) continue;
                 flooded++;
                 if (maze.DistanceFromShip[room] != maze.MaxDistance)
