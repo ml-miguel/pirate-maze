@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5257796819428840749}
+  - component: {fileID: 5508086443494628979}
   m_Layer: 0
   m_Name: Chest
   m_TagString: Untagged
@@ -26,13 +27,27 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.6, y: 0.6, z: 0.6}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 4347092474956416584}
   - {fileID: 6551896195350922853}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5508086443494628979
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659568841893174200}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 795b9a047f890b84eb599d5d9340c142, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PirateMaze.View::PirateMaze.View.ChestView
+  _openAngle: -95
+  _degreesPerSecond: 220
 --- !u!1 &1781912238014410633
 GameObject:
   m_ObjectHideFlags: 0
@@ -174,9 +189,9 @@ Transform:
   m_GameObject: {fileID: 3429678522338130943}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.000026780619, y: 0.55129755, z: -0.91794187}
-  m_LocalScale: {x: 2.3709986, y: 2.3709986, z: 2.3709986}
-  m_ConstrainProportionsScale: 0
+  m_LocalPosition: {x: -0.000026780619, y: 0.55129755, z: -0.518}
+  m_LocalScale: {x: 1.31, y: 1.31, z: 1.31}
+  m_ConstrainProportionsScale: 1
   m_Children: []
   m_Father: {fileID: 5257796819428840749}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

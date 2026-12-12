@@ -65,6 +65,9 @@ namespace PirateMaze.View
         private readonly List<Animator> _monsterAnimators = new List<Animator>();
         private Animator _playerAnimator;
         private readonly List<Transform> _pickupViews = new List<Transform>();
+        private readonly List<bool> _pickupIsChest = new List<bool>();
+        private readonly Dictionary<int, ChestView> _chestViews = new Dictionary<int, ChestView>();
+        private float _openTimer;
         private readonly List<GameObject> _roomObjects = new List<GameObject>();
         private readonly HashSet<int> _revealed = new HashSet<int>();
         private int _lastPlayerRoom = -1;
@@ -165,7 +168,7 @@ namespace PirateMaze.View
             if (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame) TryStep(_facing + 1);
 
             if (keyboard.spaceKey.wasPressedThisFrame) DoAction(_run.Wait);
-            if (keyboard.fKey.wasPressedThisFrame && _run.HasChest(_run.PlayerRoom)) DoAction(_run.OpenChestHere);
+            if (keyboard.fKey.wasPressedThisFrame) DoAction(OpenChest);
         }
 
         private void Turn(int delta)
@@ -212,6 +215,9 @@ namespace PirateMaze.View
             _monsterViews.Clear();
             _monsterAnimators.Clear();
             _pickupViews.Clear();
+            _pickupIsChest.Clear();
+            _chestViews.Clear();
+            _openTimer = 0f;
             _roomObjects.Clear();
             _revealed.Clear();
             _lastPlayerRoom = -1;
@@ -449,6 +455,11 @@ namespace PirateMaze.View
                     }
 
                     _pickupViews.Add(chestRoot.transform);
+                    _pickupIsChest.Add(true);
+
+                    ChestView chestView = chestRoot.GetComponentInChildren<ChestView>();
+                    if (chestView != null) _chestViews[pickup.Room] = chestView;
+
                     continue;
                 }
 
@@ -468,6 +479,7 @@ namespace PirateMaze.View
                 }
 
                 _pickupViews.Add(cluster.transform);
+                _pickupIsChest.Add(false);
             }
         }
 
@@ -545,7 +557,17 @@ namespace PirateMaze.View
             if (_player != null)
             {
                 _player.position = Vector3.Lerp(_player.position, RoomPosition(_run.PlayerRoom), Time.deltaTime * 12f);
-                _player.rotation = Quaternion.Euler(0f, _facing * 90f, 0f);
+
+                float lean = 0f;
+
+                if (_openTimer > 0f)
+                {
+                    _openTimer -= Time.deltaTime;
+                    float progress = 1f - Mathf.Clamp01(_openTimer / 0.7f);
+                    lean = Mathf.Sin(progress * Mathf.PI) * 22f;
+                }
+
+                _player.rotation = Quaternion.Euler(0f, _facing * 90f, 0f) * Quaternion.Euler(lean, 0f, 0f);
             }
 
             for (int i = 0; i < _run.Monsters.Count && i < _monsterViews.Count; i++)
@@ -569,7 +591,13 @@ namespace PirateMaze.View
             {
                 Pickup pickup = _run.Pickups[i];
                 Transform view = _pickupViews[i];
-                if (view != null) view.gameObject.SetActive(!pickup.Taken && _revealed.Contains(pickup.Room));
+                if (view == null) continue;
+
+                bool isChest = _pickupIsChest[i];
+
+                // Открытый сундук остаётся на месте: он теперь часть мира.
+                bool active = _revealed.Contains(pickup.Room) && (isChest || !pickup.Taken);
+                view.gameObject.SetActive(active);
             }
 
             UpdateAnimators();
@@ -729,6 +757,20 @@ namespace PirateMaze.View
             action();
         }
 
+        /// <summary>Вскрытие сундука: тратится ход, открывается крышка, пират наклоняется.</summary>
+        private bool OpenChest()
+        {
+            int room = _run.PlayerRoom;
+
+            if (!_run.HasChest(room)) return false;
+            if (!_run.OpenChestHere()) return false;
+
+            if (_chestViews.TryGetValue(room, out ChestView chest) && chest != null) chest.Open();
+
+            _openTimer = 0.7f;
+            return true;
+        }
+
         private bool Escape()
         {
             _run.EscapeByBoat();
@@ -807,7 +849,7 @@ namespace PirateMaze.View
             else
             {
                 if (_run.HasChest(_run.PlayerRoom))
-                    AddButton(ref y, "Открыть сундук (F)", _run.OpenChestHere);
+                    AddButton(ref y, "Открыть сундук (F)", OpenChest);
 
                 AddButton(ref y, "Переждать ход (пробел)", _run.Wait);
 
