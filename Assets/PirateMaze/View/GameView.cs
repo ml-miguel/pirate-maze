@@ -33,8 +33,8 @@ namespace PirateMaze.View
         public float HatSize = 0.45f;
         public float HatLift = 0.55f;
 
-        private const float Spacing = 2.6f;
-        private const float WallHeight = 2.8f;
+        private const float Spacing = 3.4f;
+        private const float WallHeight = 3.0f;
         private const float WallThickness = 0.16f;
 
         private const float PanelX = 12f;
@@ -168,6 +168,16 @@ namespace PirateMaze.View
             _facing = (_facing + delta + 4) % 4;
         }
 
+        /// <summary>Стартовый взгляд — в проход, а не в стену вплотную.</summary>
+        private int OpenFacing(int room)
+        {
+            for (int side = 0; side < 4; side++)
+            {
+                if (NeighbourRoom(room, side) >= 0) return side;
+            }
+            return 0;
+        }
+
         private void TryStep(int direction)
         {
             int target = NeighbourRoom(_run.PlayerRoom, direction);
@@ -210,6 +220,8 @@ namespace PirateMaze.View
             FighterStats pirate = Balance.Player(1);
             _run = new RunSession(_maze, new ShipDeadlinePressure(DeadlineTurns), pirate.MaxHp, 1, new Rng(Seed));
             _run.ApplyDungeon(dungeon);
+
+            _facing = OpenFacing(_run.PlayerRoom);
 
             BuildCells();
             BuildPickups();
@@ -437,18 +449,17 @@ namespace PirateMaze.View
             }
         }
 
+        /// <summary>
+        /// Туман скрывает только содержимое комнат. Архитектуру рисуем всегда:
+        /// в первом лице стены сами ограничивают обзор, а спрятанная комната
+        /// оставляла бы дыру в пустоту в конце коридора.
+        /// </summary>
         private void UpdateVisibility()
         {
             if (_run.PlayerRoom != _lastPlayerRoom)
             {
                 _lastPlayerRoom = _run.PlayerRoom;
                 RevealFrom(_lastPlayerRoom);
-            }
-
-            for (int room = 0; room < _roomObjects.Count; room++)
-            {
-                GameObject view = _roomObjects[room];
-                if (view != null) view.SetActive(_revealed.Contains(room));
             }
         }
 
@@ -492,20 +503,20 @@ namespace PirateMaze.View
             }
 
             sun.type = LightType.Directional;
-            sun.intensity = 0.35f;
+            sun.intensity = 0.9f;
             sun.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
 
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.16f, 0.16f, 0.20f);
+            RenderSettings.ambientLight = new Color(0.56f, 0.54f, 0.50f);
 
             var torchObject = new GameObject("Torch");
             torchObject.transform.SetParent(transform, false);
 
             _torch = torchObject.AddComponent<Light>();
             _torch.type = LightType.Point;
-            _torch.range = 9f;
-            _torch.intensity = 2.2f;
+            _torch.range = 20f;
+            _torch.intensity = 4.5f;
             _torch.color = new Color(1f, 0.86f, 0.66f);
             _torch.shadows = LightShadows.Soft;
         }
