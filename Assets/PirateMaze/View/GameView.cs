@@ -90,6 +90,7 @@ namespace PirateMaze.View
         private Material _chestMaterial;
         private Material _coinMaterial;
         private Material _sailMaterial;
+        private Material _coastMaterial;
 
         private struct HudButton
         {
@@ -276,7 +277,19 @@ namespace PirateMaze.View
             }
 
             BuildHedges();
-            BuildBeaches();
+            BuildCoast();
+        }
+
+        /// <summary>Берег одним мешем: откосы и скругления на внешних углах.</summary>
+        private void BuildCoast()
+        {
+            Mesh mesh = CoastMesh.Build(_maze, Spacing, 0.05f, -0.55f, 1.25f);
+            if (mesh == null) return;
+
+            var host = new GameObject("Coast");
+            host.transform.SetParent(_root, false);
+            host.AddComponent<MeshFilter>().sharedMesh = mesh;
+            host.AddComponent<MeshRenderer>().sharedMaterial = _coastMaterial;
         }
 
         /// <summary>Склон в воду на каждом ребре суши, обращённом к морю.</summary>
@@ -760,6 +773,16 @@ namespace PirateMaze.View
             _chestMaterial = Primitives.CreateMaterial(new Color(0.96f, 0.76f, 0.16f));
             _coinMaterial = Primitives.CreateMaterial(new Color(1.00f, 0.86f, 0.32f));
             _sailMaterial = Primitives.CreateMaterial(new Color(0.93f, 0.90f, 0.82f));
+
+            _coastMaterial = Primitives.CreateMaterial(Color.white);
+
+            Texture2D wet = Resources.Load<Texture2D>("Textures/sand_wet");
+            if (wet != null)
+            {
+                _coastMaterial.SetTexture("_BaseMap", wet);
+                _coastMaterial.SetTextureScale("_BaseMap", new Vector2(3f, 3f));
+                _coastMaterial.SetColor("_BaseColor", Color.white);
+            }
         }
 
         // ---------- действия ----------
