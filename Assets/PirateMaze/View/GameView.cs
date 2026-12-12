@@ -271,7 +271,7 @@ namespace PirateMaze.View
                     continue;
                 }
 
-                Spawn("CellSand", roomRoot.transform, Vector3.zero, 0f);
+                Spawn(TouchesWater(room) ? "CellSandWet" : "CellSand", roomRoot.transform, Vector3.zero, 0f);
                 BuildDecor(roomRoot.transform, room);
             }
 
@@ -303,6 +303,21 @@ namespace PirateMaze.View
         }
 
         /// <summary>Стенки между проходимыми, но несвязанными клетками.</summary>
+        /// <summary>Клетка касается воды — значит у неё влажный песок.</summary>
+        private bool TouchesWater(int room)
+        {
+            for (int side = 0; side < 4; side++)
+            {
+                GridPos dir = FacingDirs[side];
+                GridPos p = _maze.Rooms[room].Plus(dir);
+
+                if (!_maze.InBounds(p.X, p.Y)) return true;
+                if (_maze.IsWater(_maze.IndexOf(p.X, p.Y))) return true;
+            }
+
+            return false;
+        }
+
         private void BuildHedges()
         {
             for (int room = 0; room < _maze.RoomCount; room++)
