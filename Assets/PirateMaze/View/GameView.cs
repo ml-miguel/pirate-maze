@@ -17,7 +17,7 @@ namespace PirateMaze.View
         public int Seed = 2024;
         public int MazeWidth = 6;
         public int MazeHeight = 5;
-        public float ExtraEdgeRatio = 0.2f;
+        public float ExtraEdgeRatio = 0.05f;
 
         [Header("Вылазка")]
         public int DeadlineTurns = 42;

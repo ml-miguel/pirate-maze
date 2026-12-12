@@ -4,14 +4,25 @@ using UnityEngine;
 namespace PirateMaze.EditorTools
 {
     /// <summary>
-    /// Собирает варианты стен из пальм и скал, чтобы остров не выглядел
-    /// одинаковым. Префабы пересобираются при каждом запуске: это
-    /// сгенерированный декор, ручных правок в них нет.
+    /// Собирает варианты стен из растений и скал. Стена — это плотный ряд
+    /// пальм и кустарника, который реально перекрывает обзор, а не три куста.
+    /// Клевер не используется: он игрушечного размера, и растянутый он выглядит
+    /// как гигантский клевер.
     /// </summary>
     public static class VarietySetup
     {
         private const string Models = "Assets/PirateMaze/Resources/Models/";
         private const string Prefabs = "Assets/PirateMaze/Resources/Prefabs/";
+
+        private const string PlantA = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/Palm Plant_A.prefab";
+        private const string PlantB = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/PalmPlant_B.prefab";
+        private const string PlantDouble = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/palmPlant_Double.prefab";
+        private const string Leafy = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/Leafy Plant.prefab";
+
+        private const string Palm1 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm1.prefab";
+        private const string Palm2 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm2.prefab";
+        private const string Palm3 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm3.prefab";
+        private const string Palm4 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm4.prefab";
 
         private struct Piece
         {
@@ -32,30 +43,73 @@ namespace PirateMaze.EditorTools
         [MenuItem("PirateMaze/Rebuild Variety")]
         public static void Rebuild()
         {
+            // Стена идёт вдоль X и занимает всю границу клетки. Кустарник стоит
+            // в два ряда с перекрытием, поэтому просветов для обзора не остаётся.
             Build("WallA", new[]
             {
-                new Piece("palms_triple", new Vector3(-1.05f, 0f, 0f), 2.7f, 15f),
-                new Piece("palm", new Vector3(0.15f, 0f, 0.15f), 3.0f, 70f),
-                new Piece("palm_oasis", new Vector3(1.15f, 0f, -0.1f), 2.5f, 200f),
-                new Piece("bush", new Vector3(0.5f, 0f, -0.55f), 1.1f, 110f),
-                new Piece("bush", new Vector3(-0.4f, 0f, 0.55f), 0.9f, 20f)
+                new Piece(Palm2, new Vector3(-1.35f, 0f, 0.2f), 3.2f, 20f),
+                new Piece(Palm4, new Vector3(1.35f, 0f, -0.2f), 3.0f, 160f),
+                new Piece(PlantA, new Vector3(-0.95f, 0f, 0.3f), 1.9f, 40f),
+                new Piece(PlantA, new Vector3(0f, 0f, -0.35f), 2.0f, 200f),
+                new Piece(PlantA, new Vector3(0.95f, 0f, 0.3f), 1.8f, 110f),
+                new Piece(PlantDouble, new Vector3(-0.5f, 0f, -0.4f), 1.6f, 70f),
+                new Piece(PlantDouble, new Vector3(0.5f, 0f, 0.4f), 1.5f, 250f),
+                new Piece(PlantB, new Vector3(-1.4f, 0f, -0.35f), 1.2f, 15f),
+                new Piece(PlantB, new Vector3(1.4f, 0f, 0.35f), 1.2f, 300f)
             });
 
             Build("WallB", new[]
             {
-                new Piece("palm_desert", new Vector3(-1.1f, 0f, 0.1f), 2.8f, 40f),
-                new Piece("palms_triple", new Vector3(0.7f, 0f, -0.1f), 2.4f, 120f),
-                new Piece("bush", new Vector3(-0.2f, 0f, -0.55f), 1.2f, 250f),
-                new Piece("bush", new Vector3(0.9f, 0f, 0.5f), 0.9f, 60f)
+                new Piece(Palm1, new Vector3(-1.3f, 0f, -0.15f), 3.4f, 75f),
+                new Piece(Palm3, new Vector3(1.3f, 0f, 0.15f), 3.1f, 220f),
+                new Piece(PlantA, new Vector3(-0.85f, 0f, 0.35f), 2.1f, 130f),
+                new Piece(PlantA, new Vector3(0.15f, 0f, -0.3f), 1.9f, 20f),
+                new Piece(PlantA, new Vector3(1.0f, 0f, 0.35f), 2.0f, 260f),
+                new Piece(PlantDouble, new Vector3(-1.4f, 0f, 0.35f), 1.5f, 90f),
+                new Piece(PlantDouble, new Vector3(0.6f, 0f, 0.4f), 1.6f, 170f),
+                new Piece(PlantB, new Vector3(-0.3f, 0f, 0.4f), 1.3f, 45f),
+                new Piece(PlantB, new Vector3(0.75f, 0f, -0.4f), 1.1f, 310f)
             });
 
             Build("WallC", new[]
             {
-                new Piece("palm_oasis", new Vector3(-0.9f, 0f, -0.1f), 2.3f, 300f),
-                new Piece("palms_triple", new Vector3(0.9f, 0f, 0.1f), 2.2f, 80f),
-                new Piece("bush", new Vector3(0f, 0f, 0.5f), 1.3f, 150f),
-                new Piece("bush", new Vector3(0f, 0f, -0.5f), 1.1f, 30f),
-                new Piece("bush", new Vector3(0.4f, 0f, 0f), 0.9f, 220f)
+                new Piece(Palm4, new Vector3(-1.25f, 0f, 0.2f), 2.9f, 300f),
+                new Piece(Palm2, new Vector3(1.25f, 0f, -0.2f), 3.0f, 60f),
+                new Piece(PlantDouble, new Vector3(-0.9f, 0f, -0.3f), 1.8f, 15f),
+                new Piece(PlantDouble, new Vector3(-0.3f, 0f, 0.35f), 1.9f, 140f),
+                new Piece(PlantDouble, new Vector3(0.35f, 0f, -0.35f), 1.7f, 250f),
+                new Piece(PlantDouble, new Vector3(0.95f, 0f, 0.3f), 1.8f, 80f),
+                new Piece(PlantB, new Vector3(-1.4f, 0f, 0.3f), 1.3f, 200f),
+                new Piece(PlantB, new Vector3(1.4f, 0f, -0.3f), 1.3f, 30f),
+                new Piece(Leafy, new Vector3(0f, 0f, 0.5f), 0.7f, 100f)
+            });
+
+            // Заросли внутри непроходимой клетки: тот же принцип, но по площади.
+            Build("ThicketA", new[]
+            {
+                new Piece(Palm2, new Vector3(-0.6f, 0f, -0.4f), 2.9f, 40f),
+                new Piece(PlantA, new Vector3(0.6f, 0f, 0.5f), 2.0f, 180f),
+                new Piece(PlantA, new Vector3(-0.6f, 0f, 0.6f), 1.8f, 90f),
+                new Piece(PlantDouble, new Vector3(0.7f, 0f, -0.6f), 1.7f, 260f),
+                new Piece(PlantB, new Vector3(0f, 0f, 0f), 1.4f, 20f)
+            });
+
+            Build("ThicketB", new[]
+            {
+                new Piece(Palm3, new Vector3(0.1f, 0f, 0.1f), 3.2f, 70f),
+                new Piece(PlantA, new Vector3(-0.8f, 0f, -0.5f), 2.0f, 20f),
+                new Piece(PlantA, new Vector3(0.8f, 0f, -0.6f), 1.9f, 150f),
+                new Piece(PlantDouble, new Vector3(-0.7f, 0f, 0.6f), 1.6f, 300f),
+                new Piece(PlantB, new Vector3(0.6f, 0f, 0.6f), 1.3f, 240f)
+            });
+
+            Build("ThicketC", new[]
+            {
+                new Piece(Palm1, new Vector3(-0.5f, 0f, 0.3f), 3.0f, 210f),
+                new Piece(PlantA, new Vector3(0.7f, 0f, -0.3f), 2.1f, 100f),
+                new Piece(PlantDouble, new Vector3(-0.7f, 0f, -0.6f), 1.7f, 40f),
+                new Piece(PlantB, new Vector3(0.2f, 0f, 0.8f), 1.4f, 40f),
+                new Piece(Leafy, new Vector3(0.8f, 0f, 0.5f), 0.6f, 10f)
             });
 
             Build("RockA", new[]
@@ -76,31 +130,9 @@ namespace PirateMaze.EditorTools
                 new Piece("rock", new Vector3(0f, 0f, 0f), 2.6f, 300f)
             });
 
-            Build("ThicketA", new[]
-            {
-                new Piece("palm", new Vector3(-0.6f, 0f, -0.4f), 2.9f, 40f),
-                new Piece("palm_oasis", new Vector3(0.6f, 0f, 0.5f), 2.5f, 180f),
-                new Piece("bush", new Vector3(0.7f, 0f, -0.6f), 1.2f, 90f),
-                new Piece("bush", new Vector3(-0.7f, 0f, 0.6f), 1.0f, 260f)
-            });
-
-            Build("ThicketB", new[]
-            {
-                new Piece("palms_triple", new Vector3(0f, 0f, 0.1f), 2.8f, 70f),
-                new Piece("bush", new Vector3(-0.8f, 0f, -0.5f), 1.3f, 20f),
-                new Piece("bush", new Vector3(0.8f, 0f, -0.6f), 1.1f, 150f)
-            });
-
-            Build("ThicketC", new[]
-            {
-                new Piece("palm_desert", new Vector3(-0.5f, 0f, 0.3f), 2.7f, 210f),
-                new Piece("palm", new Vector3(0.7f, 0f, -0.3f), 2.4f, 100f),
-                new Piece("bush", new Vector3(0.2f, 0f, 0.8f), 1.2f, 40f)
-            });
-
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("PirateMaze: варианты стен и скал собраны");
+            Debug.Log("PirateMaze: варианты стен и зарослей собраны");
         }
 
         private static void Build(string name, Piece[] pieces)
@@ -109,7 +141,7 @@ namespace PirateMaze.EditorTools
 
             foreach (Piece piece in pieces)
             {
-                GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(Models + piece.Model + ".prefab");
+                GameObject source = LoadModel(piece.Model);
                 if (source == null)
                 {
                     Debug.LogWarning("PirateMaze: нет модели " + piece.Model);
@@ -117,7 +149,7 @@ namespace PirateMaze.EditorTools
                 }
 
                 GameObject instance = Object.Instantiate(source);
-                instance.name = piece.Model;
+                instance.name = System.IO.Path.GetFileNameWithoutExtension(piece.Model);
                 instance.transform.SetParent(root.transform, false);
 
                 Fit(instance, piece.Height);
@@ -129,6 +161,13 @@ namespace PirateMaze.EditorTools
             AssetDatabase.DeleteAsset(path);
             PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
+        }
+
+        /// <summary>Путь — либо имя модели в Resources, либо полный путь к префабу.</summary>
+        private static GameObject LoadModel(string model)
+        {
+            string path = model.Contains("/") ? model : Models + model + ".prefab";
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
         /// <summary>Масштаб по высоте и низ на нуле.</summary>
