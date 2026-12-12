@@ -112,22 +112,31 @@ namespace PirateMaze.EditorTools
                 new Piece(Leafy, new Vector3(0.8f, 0f, 0.5f), 0.6f, 10f)
             });
 
+            // Скалы крупнее и с растительностью по краям: одиночный камень
+            // посреди песка выглядит как декорация, а не как препятствие.
             Build("RockA", new[]
             {
-                new Piece("rock", new Vector3(0f, 0f, 0f), 1.9f, 25f),
-                new Piece("rock", new Vector3(0.55f, 0f, 0.45f), 1.1f, 140f)
+                new Piece("rock", new Vector3(0f, 0f, 0f), 2.7f, 25f),
+                new Piece("rock", new Vector3(0.6f, 0f, 0.5f), 1.6f, 140f),
+                new Piece(PlantB, new Vector3(-0.7f, 0f, 0.55f), 1.1f, 60f),
+                new Piece(Leafy, new Vector3(0.65f, 0f, -0.6f), 0.6f, 200f)
             });
 
             Build("RockB", new[]
             {
-                new Piece("rock", new Vector3(-0.5f, 0f, -0.3f), 1.2f, 70f),
-                new Piece("rock", new Vector3(0.45f, 0f, -0.1f), 1.5f, 200f),
-                new Piece("rock", new Vector3(0f, 0f, 0.5f), 0.9f, 320f)
+                new Piece("rock", new Vector3(-0.55f, 0f, -0.35f), 1.7f, 70f),
+                new Piece("rock", new Vector3(0.5f, 0f, -0.1f), 2.0f, 200f),
+                new Piece("rock", new Vector3(0.05f, 0f, 0.6f), 1.3f, 320f),
+                new Piece(PlantA, new Vector3(-0.8f, 0f, 0.5f), 1.6f, 20f),
+                new Piece(PlantB, new Vector3(0.8f, 0f, 0.45f), 1.2f, 150f)
             });
 
             Build("RockC", new[]
             {
-                new Piece("rock", new Vector3(0f, 0f, 0f), 2.6f, 300f)
+                new Piece("rock", new Vector3(0f, 0f, 0f), 3.2f, 300f),
+                new Piece(PlantDouble, new Vector3(-0.65f, 0f, 0.5f), 1.4f, 90f),
+                new Piece(PlantB, new Vector3(0.65f, 0f, -0.5f), 1.2f, 240f),
+                new Piece(Leafy, new Vector3(0.55f, 0f, 0.6f), 0.7f, 30f)
             });
 
             AssetDatabase.SaveAssets();

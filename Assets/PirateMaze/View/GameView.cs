@@ -15,12 +15,12 @@ namespace PirateMaze.View
     {
         [Header("Лабиринт")]
         public int Seed = 2024;
-        public int MazeWidth = 6;
-        public int MazeHeight = 5;
+        public int MazeWidth = 9;
+        public int MazeHeight = 7;
         public float ExtraEdgeRatio = 0.05f;
 
         [Header("Вылазка")]
-        public int DeadlineTurns = 42;
+        public int DeadlineTurns = 80;
 
         [Header("Камера")]
         public bool FirstPerson = false;
