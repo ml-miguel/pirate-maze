@@ -14,7 +14,14 @@ namespace PirateMaze.View
 
         public static GameObject Prefab(string name)
         {
-            return Resources.Load<GameObject>("Models/" + name);
+            return Resources.Load<GameObject>("Prefabs/" + name);
+        }
+
+        /// <summary>Готовит готовый префаб к показу: материалы и покой.</summary>
+        public static void Prepare(GameObject root)
+        {
+            EnsureUrpMaterials(root);
+            PlayIdle(root);
         }
 
         public static GameObject SpawnFitted(

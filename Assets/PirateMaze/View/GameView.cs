@@ -256,22 +256,17 @@ namespace PirateMaze.View
 
                 if (!_maze.IsOpen(room))
                 {
-                    BuildObstacle(roomRoot.transform, room);
+                    var rng = new Rng(room * 7919 + 13);
+                    Spawn("CellThicket", roomRoot.transform, Vector3.zero, rng.Next(4) * 90f);
                     continue;
                 }
 
-                Primitives.Cube(
-                    roomRoot.transform,
-                    "Sand",
-                    new Vector3(0f, -0.05f, 0f),
-                    new Vector3(cell, 0.2f, cell),
-                    _tileMaterial);
-
+                Spawn("CellSand", roomRoot.transform, Vector3.zero, 0f);
                 BuildDecor(roomRoot.transform, room);
             }
 
             // Мостики только там, где проход есть. Между несвязанными клетками
-            // остаётся щель с водой — иначе не отличить проход от невидимой стены.
+            // остаётся щель с водой, а поверх неё ставится стенка-заросль.
             for (int i = 0; i < _maze.Edges.Count; i++)
             {
                 Maze.Edge edge = _maze.Edges[i];
@@ -288,6 +283,34 @@ namespace PirateMaze.View
 
                 Primitives.Cube(_root, "Bridge", new Vector3(middle.x, -0.05f, middle.z), size, _tileMaterial);
             }
+
+            BuildHedges();
+        }
+
+        /// <summary>Стенки между проходимыми, но несвязанными клетками.</summary>
+        private void BuildHedges()
+        {
+            for (int room = 0; room < _maze.RoomCount; room++)
+            {
+                if (!_maze.IsOpen(room)) continue;
+
+                for (int side = 0; side < 4; side++)
+                {
+                    if (NeighbourRoom(room, side) >= 0) continue;
+
+                    GridPos dir = FacingDirs[side];
+                    GridPos p = _maze.Rooms[room].Plus(dir);
+                    if (!_maze.InBounds(p.X, p.Y)) continue;
+
+                    int other = _maze.IndexOf(p.X, p.Y);
+                    if (!_maze.IsOpen(other) || other < room) continue;
+
+                    Vector3 offset = new Vector3(dir.X, 0f, dir.Y) * (Spacing * 0.5f);
+                    float yaw = dir.X != 0f ? 90f : 0f;
+
+                    Spawn("Hedge", _root, RoomPosition(room) + offset, yaw);
+                }
+            }
         }
 
         /// <summary>Море вокруг острова: без него плиты висят в небе.</summary>
@@ -297,30 +320,32 @@ namespace PirateMaze.View
             if (room == _maze.ShipRoom) return;
 
             var rng = new Rng(room * 31 + 7);
-            if (rng.NextDouble() > 0.4) return;
+            if (rng.NextDouble() > 0.25) return;
 
-            string model = rng.Next(2) == 0 ? "rock" : "bush";
-            float size = 0.35f + (float)rng.NextDouble() * 0.25f;
+            string prefab = rng.Next(3) == 0 ? "Palm" : (rng.Next(2) == 0 ? "Rock" : "Bush");
+            float scale = 0.25f + (float)rng.NextDouble() * 0.2f;
 
             var offset = new Vector3(
                 rng.Next(2) == 0 ? -1.05f : 1.05f,
                 0f,
                 rng.Next(2) == 0 ? -1.05f : 1.05f);
 
-            ModelLibrary.SpawnFitted(parent, model, offset, size, true, rng.Next(4) * 90f);
+            GameObject decor = Spawn(prefab, parent, offset, rng.Next(4) * 90f);
+            if (decor != null) decor.transform.localScale = Vector3.one * scale;
         }
 
         private void BuildSea()
         {
-            float width = _maze.Width * Spacing * 4f;
-            float depth = _maze.Height * Spacing * 4f;
-
             Vector3 center = new Vector3(
                 (_maze.Width - 1) * Spacing * 0.5f,
                 -0.45f,
                 (_maze.Height - 1) * Spacing * 0.5f);
 
-            Primitives.Cube(_root, "Sea", center, new Vector3(width, 0.1f, depth), _waterMaterial);
+            GameObject sea = Spawn("Sea", _root, center, 0f);
+            if (sea == null) return;
+
+            float size = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 4f / 120f;
+            sea.transform.localScale = new Vector3(size, 1f, size);
         }
 
         private void BuildObstacle(Transform parent, int room)
@@ -369,17 +394,11 @@ namespace PirateMaze.View
 
         private void BuildPlayer()
         {
-            GameObject playerRoot = new GameObject("Pirate");
+            GameObject playerRoot = new GameObject("PirateRoot");
             playerRoot.transform.SetParent(_root, false);
             playerRoot.transform.localPosition = RoomPosition(_run.PlayerRoom);
 
-            GameObject pirateView = ModelLibrary.SpawnFitted(playerRoot.transform, "pirate", Vector3.zero, 1.6f, true, 0f);
-
-            if (pirateView != null)
-            {
-                ModelLibrary.AttachToBone(pirateView, "Head", "hat", HatSize, 0f, HatLift);
-            }
-            else
+            if (Spawn("Pirate", playerRoot.transform, Vector3.zero, 0f) == null)
             {
                 Primitives.Capsule(
                     playerRoot.transform,
@@ -406,7 +425,7 @@ namespace PirateMaze.View
                     chestRoot.transform.SetParent(_root, false);
                     chestRoot.transform.localPosition = position + new Vector3(0.45f, 0f, 0.35f);
 
-                    GameObject chest = ModelLibrary.SpawnFitted(chestRoot.transform, "chest", Vector3.zero, 0.7f, true, 0f);
+                    GameObject chest = Spawn("Chest", chestRoot.transform, Vector3.zero, 0f);
                     if (chest == null)
                     {
                         Primitives.Cube(
@@ -415,10 +434,6 @@ namespace PirateMaze.View
                             new Vector3(0f, 0.3f, 0f),
                             new Vector3(0.7f, 0.5f, 0.55f),
                             _chestMaterial);
-                    }
-                    else
-                    {
-                        ModelLibrary.SpawnFitted(chestRoot.transform, "chest_lid", new Vector3(0f, 0.42f, 0f), 0.72f, true, 0f);
                     }
 
                     _pickupViews.Add(chestRoot.transform);
@@ -432,8 +447,12 @@ namespace PirateMaze.View
                 for (int coin = 0; coin < 3; coin++)
                 {
                     float angle = coin * 2.1f;
-                    Vector3 offset = new Vector3(Mathf.Cos(angle) * 0.34f, 0.22f, Mathf.Sin(angle) * 0.34f);
-                    Primitives.Sphere(cluster.transform, "Coin", offset, 0.22f, _coinMaterial);
+                    Vector3 offset = new Vector3(Mathf.Cos(angle) * 0.34f, 0.02f, Mathf.Sin(angle) * 0.34f);
+
+                    if (Spawn("Coin", cluster.transform, offset, angle * Mathf.Rad2Deg) == null)
+                    {
+                        Primitives.Sphere(cluster.transform, "Coin", offset, 0.22f, _coinMaterial);
+                    }
                 }
 
                 _pickupViews.Add(cluster.transform);
@@ -450,11 +469,10 @@ namespace PirateMaze.View
                 monsterRoot.transform.SetParent(_root, false);
                 monsterRoot.transform.localPosition = RoomPosition(monster.Room);
 
-                string model = i % 2 == 0 ? "goblin" : "skeleton";
-                float modelYaw = i % 2 == 0 ? 180f : 0f;
-                GameObject view = ModelLibrary.SpawnFitted(monsterRoot.transform, model, Vector3.zero, 1.35f, true, modelYaw);
+                string prefab = i % 2 == 0 ? "MonsterGoblin" : "MonsterSkeleton";
+                float yaw = i % 2 == 0 ? 180f : 0f;
 
-                if (view == null)
+                if (Spawn(prefab, monsterRoot.transform, Vector3.zero, yaw) == null)
                 {
                     Primitives.Capsule(
                         monsterRoot.transform,
@@ -688,6 +706,25 @@ namespace PirateMaze.View
             Seed++;
             Build();
             return true;
+        }
+
+        /// <summary>Единственный способ создать объект: клонировать префаб из Resources.</summary>
+        private GameObject Spawn(string prefabName, Transform parent, Vector3 position, float yaw)
+        {
+            GameObject prefab = Resources.Load<GameObject>("Prefabs/" + prefabName);
+            if (prefab == null)
+            {
+                Debug.LogWarning("PirateMaze: нет префаба " + prefabName);
+                return null;
+            }
+
+            GameObject instance = Instantiate(prefab, parent);
+            instance.name = prefabName;
+            instance.transform.localPosition = position;
+            instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+            ModelLibrary.Prepare(instance);
+            return instance;
         }
 
         private Vector3 RoomPosition(int room)
