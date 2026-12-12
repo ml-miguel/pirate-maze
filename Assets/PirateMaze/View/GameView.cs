@@ -24,10 +24,11 @@ namespace PirateMaze.View
 
         [Header("Камера")]
         public bool FirstPerson = false;
+        public float CameraFov = 35f;
         public float EyeHeight = 1.55f;
-        public float ThirdPersonBack = 3.0f;
-        public float ThirdPersonHeight = 3.2f;
-        public float ThirdPersonLookAt = 0.6f;
+        public float ThirdPersonBack = 2.6f;
+        public float ThirdPersonHeight = 2.2f;
+        public float ThirdPersonLookAt = 1.0f;
         public float CameraLerp = 8f;
 
         [Header("Пират")]
@@ -618,7 +619,7 @@ namespace PirateMaze.View
             }
 
             _camera.orthographic = false;
-            _camera.fieldOfView = 62f;
+            _camera.fieldOfView = CameraFov;
             _camera.nearClipPlane = 0.05f;
             _camera.farClipPlane = 120f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
