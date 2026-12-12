@@ -61,9 +61,12 @@ namespace PirateMaze.View
         private Transform _player;
         private int _facing;
 
-        private readonly List<Transform> _monsterViews = new List<Transform>();
-        private readonly List<Animator> _monsterAnimators = new List<Animator>();
+        private readonly List<Transform> _monsterViews = new List<Transform>();        private readonly List<Animator> _monsterAnimators = new List<Animator>();
         private Animator _playerAnimator;
+
+        private static readonly string[] _wallVariants = { "Hedge", "WallA", "WallB", "WallC" };
+        private static readonly string[] _rockVariants = { "Rock", "RockA", "RockB", "RockC" };
+        private static readonly string[] _thicketVariants = { "CellThicket", "ThicketA", "ThicketB", "ThicketC" };
         private readonly List<Transform> _pickupViews = new List<Transform>();
         private readonly List<bool> _pickupIsChest = new List<bool>();
         private readonly Dictionary<int, ChestView> _chestViews = new Dictionary<int, ChestView>();
@@ -273,7 +276,14 @@ namespace PirateMaze.View
                     if (!_maze.IsLand(room)) continue; // море: пусто, воду рисует отдельная плоскость
 
                     var rng = new Rng(room * 7919 + 13);
-                    Spawn("Rock", roomRoot.transform, Vector3.zero, rng.Next(4) * 90f);
+
+                    // Непроходимая клетка — это заросли или скала. Заросли делают
+                    // остров закрытым: сквозь них не видно, и он не выглядит пустым.
+                    string blocker = rng.NextDouble() < 0.65
+                        ? _thicketVariants[rng.Next(_thicketVariants.Length)]
+                        : _rockVariants[rng.Next(_rockVariants.Length)];
+
+                    Spawn(blocker, roomRoot.transform, Vector3.zero, rng.Next(4) * 90f);
                     continue;
                 }
 
@@ -357,7 +367,10 @@ namespace PirateMaze.View
                     Vector3 offset = new Vector3(dir.X, 0f, dir.Y) * (Spacing * 0.5f);
                     float yaw = dir.X != 0f ? 90f : 0f;
 
-                    Spawn("Hedge", _root, RoomPosition(room) + offset, yaw);
+                    var rng = new Rng(room * 131 + side * 17 + 5);
+                    string wall = _wallVariants[rng.Next(_wallVariants.Length)];
+
+                    Spawn(wall, _root, RoomPosition(room) + offset, yaw);
                 }
             }
         }
@@ -369,18 +382,29 @@ namespace PirateMaze.View
             if (room == _maze.ShipRoom) return;
 
             var rng = new Rng(room * 31 + 7);
-            if (rng.NextDouble() > 0.25) return;
 
-            string prefab = rng.Next(3) == 0 ? "Palm" : (rng.Next(2) == 0 ? "Pebble" : "Bush");
-            float scale = 0.25f + (float)rng.NextDouble() * 0.2f;
+            // Остров должен выглядеть заросшим, а не пустым: декор почти в каждой клетке,
+            // иногда по два предмета в разных углах.
+            if (rng.NextDouble() > 0.72) return;
 
-            var offset = new Vector3(
-                rng.Next(2) == 0 ? -1.05f : 1.05f,
-                0f,
-                rng.Next(2) == 0 ? -1.05f : 1.05f);
+            int count = rng.NextDouble() < 0.4 ? 2 : 1;
+            int corner = rng.Next(4);
 
-            GameObject decor = Spawn(prefab, parent, offset, rng.Next(4) * 90f);
-            if (decor != null) decor.transform.localScale = Vector3.one * scale;
+            for (int i = 0; i < count; i++)
+            {
+                string prefab = rng.Next(3) == 0 ? "Palm" : (rng.Next(2) == 0 ? "Pebble" : "Bush");
+                float scale = 0.25f + (float)rng.NextDouble() * 0.25f;
+
+                int index = (corner + i) % 4;
+
+                var offset = new Vector3(
+                    index == 0 || index == 2 ? -1.05f : 1.05f,
+                    0f,
+                    index < 2 ? -1.05f : 1.05f);
+
+                GameObject decor = Spawn(prefab, parent, offset, rng.Next(4) * 90f);
+                if (decor != null) decor.transform.localScale = Vector3.one * scale;
+            }
         }
 
         private void BuildSea()

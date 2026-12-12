@@ -13,8 +13,8 @@ namespace PirateMaze.Core
         /// </summary>
         public float BlockedRatio = 0.25f;
 
-        /// <summary>Доля суши, занятая скалами. Скалы непроходимы, но это не море.</summary>
-        public float RockRatio = 0.12f;
+        /// <summary>Доля суши, занятая скалами и зарослями. Непроходимо, но это не море.</summary>
+        public float RockRatio = 0.22f;
 
         /// <summary>
         /// Доля лишних рёбер от (V-1). 0 — чистый лабиринт-дерево,
