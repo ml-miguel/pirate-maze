@@ -62,6 +62,8 @@ namespace PirateMaze.View
         private int _facing;
 
         private readonly List<Transform> _monsterViews = new List<Transform>();
+        private readonly List<Animator> _monsterAnimators = new List<Animator>();
+        private Animator _playerAnimator;
         private readonly List<Transform> _pickupViews = new List<Transform>();
         private readonly List<GameObject> _roomObjects = new List<GameObject>();
         private readonly HashSet<int> _revealed = new HashSet<int>();
@@ -208,6 +210,7 @@ namespace PirateMaze.View
             if (_root != null) Destroy(_root.gameObject);
 
             _monsterViews.Clear();
+            _monsterAnimators.Clear();
             _pickupViews.Clear();
             _roomObjects.Clear();
             _revealed.Clear();
@@ -418,6 +421,7 @@ namespace PirateMaze.View
 
             playerRoot.SetActive(!FirstPerson);
             _player = playerRoot.transform;
+            _playerAnimator = playerRoot.GetComponentInChildren<Animator>();
         }
 
         private void BuildPickups()
@@ -491,6 +495,7 @@ namespace PirateMaze.View
                 }
 
                 _monsterViews.Add(monsterRoot.transform);
+                _monsterAnimators.Add(monsterRoot.GetComponentInChildren<Animator>());
             }
         }
 
@@ -565,6 +570,27 @@ namespace PirateMaze.View
                 Pickup pickup = _run.Pickups[i];
                 Transform view = _pickupViews[i];
                 if (view != null) view.gameObject.SetActive(!pickup.Taken && _revealed.Contains(pickup.Room));
+            }
+
+            UpdateAnimators();
+        }
+
+        /// <summary>Анимация шага включается, пока персонаж догоняет свою клетку.</summary>
+        private void UpdateAnimators()
+        {
+            if (_playerAnimator != null && _player != null)
+            {
+                float distance = Vector3.Distance(_player.position, RoomPosition(_run.PlayerRoom));
+                _playerAnimator.SetBool("Walking", distance > 0.05f);
+            }
+
+            for (int i = 0; i < _monsterViews.Count && i < _monsterAnimators.Count; i++)
+            {
+                Animator animator = _monsterAnimators[i];
+                if (animator == null) continue;
+
+                float distance = Vector3.Distance(_monsterViews[i].position, RoomPosition(_run.Monsters[i].Room));
+                animator.SetBool("Walking", distance > 0.05f);
             }
         }
 
