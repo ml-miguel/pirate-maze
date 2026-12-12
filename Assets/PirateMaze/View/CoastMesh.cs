@@ -19,7 +19,7 @@ namespace PirateMaze.View
             new GridPos(-1, 0)
         };
 
-        public static Mesh Build(Maze maze, float spacing, float topY, float waterY, float width)
+        public static Mesh Build(Maze maze, float spacing, float topY, float waterY, float width, float uvScale)
         {
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
@@ -60,9 +60,16 @@ namespace PirateMaze.View
 
             if (vertices.Count == 0) return null;
 
+            var uvs = new List<Vector2>(vertices.Count);
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                uvs.Add(new Vector2(vertices[i].x / uvScale, vertices[i].z / uvScale));
+            }
+
             var mesh = new Mesh();
             mesh.name = "Coast";
             mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -109,6 +116,7 @@ namespace PirateMaze.View
             triangles.Add(start + 2);
         }
 
+        /// <summary>Внешний угол — дуга, а не один треугольник: иначе берег гранёный.</summary>
         private static void AddCorner(
             List<Vector3> vertices,
             List<int> triangles,
@@ -118,20 +126,40 @@ namespace PirateMaze.View
             float waterY,
             float width)
         {
+            const int segments = 6;
+
             int start = vertices.Count;
-
-            Vector3 a = inner + first * width;
-            Vector3 b = inner + second * width;
-            a.y = waterY;
-            b.y = waterY;
-
             vertices.Add(inner);
-            vertices.Add(a);
-            vertices.Add(b);
 
-            triangles.Add(start);
-            triangles.Add(start + 1);
-            triangles.Add(start + 2);
+            float from = Mathf.Atan2(first.x, first.z);
+            float to = Mathf.Atan2(second.x, second.z);
+            float delta = Mathf.DeltaAngle(from * Mathf.Rad2Deg, to * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+
+            for (int i = 0; i <= segments; i++)
+            {
+                float angle = from + delta * i / segments;
+                Vector3 point = inner + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * width;
+                point.y = waterY;
+                vertices.Add(point);
+            }
+
+            bool flip = delta < 0f;
+
+            for (int i = 0; i < segments; i++)
+            {
+                if (!flip)
+                {
+                    triangles.Add(start);
+                    triangles.Add(start + 1 + i);
+                    triangles.Add(start + 2 + i);
+                }
+                else
+                {
+                    triangles.Add(start);
+                    triangles.Add(start + 2 + i);
+                    triangles.Add(start + 1 + i);
+                }
+            }
         }
     }
 }

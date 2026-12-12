@@ -91,6 +91,7 @@ namespace PirateMaze.View
         private Material _coinMaterial;
         private Material _sailMaterial;
         private Material _coastMaterial;
+        private Material _groundMaterial;
 
         private struct HudButton
         {
@@ -237,6 +238,7 @@ namespace PirateMaze.View
             _facing = OpenFacing(_run.PlayerRoom);
 
             BuildCells();
+            BuildGround();
             BuildSea();
             BuildPickups();
             BuildMonsters();
@@ -272,7 +274,6 @@ namespace PirateMaze.View
                     continue;
                 }
 
-                Spawn(TouchesWater(room) ? "CellSandWet" : "CellSand", roomRoot.transform, Vector3.zero, 0f);
                 BuildDecor(roomRoot.transform, room);
             }
 
@@ -280,10 +281,22 @@ namespace PirateMaze.View
             BuildCoast();
         }
 
+        /// <summary>Пол острова одним мешем: текстура течёт через клетки без швов.</summary>
+        private void BuildGround()
+        {
+            Mesh mesh = GroundMesh.Build(_maze, Spacing, 0.05f, 3f);
+            if (mesh == null) return;
+
+            var host = new GameObject("Ground");
+            host.transform.SetParent(_root, false);
+            host.AddComponent<MeshFilter>().sharedMesh = mesh;
+            host.AddComponent<MeshRenderer>().sharedMaterial = _groundMaterial;
+        }
+
         /// <summary>Берег одним мешем: откосы и скругления на внешних углах.</summary>
         private void BuildCoast()
         {
-            Mesh mesh = CoastMesh.Build(_maze, Spacing, 0.05f, -0.55f, 1.25f);
+            Mesh mesh = CoastMesh.Build(_maze, Spacing, 0.05f, -0.55f, 1.25f, 3f);
             if (mesh == null) return;
 
             var host = new GameObject("Coast");
@@ -780,8 +793,16 @@ namespace PirateMaze.View
             if (wet != null)
             {
                 _coastMaterial.SetTexture("_BaseMap", wet);
-                _coastMaterial.SetTextureScale("_BaseMap", new Vector2(3f, 3f));
                 _coastMaterial.SetColor("_BaseColor", Color.white);
+            }
+
+            _groundMaterial = Primitives.CreateMaterial(Color.white);
+
+            Texture2D dry = Resources.Load<Texture2D>("Textures/sand_dry");
+            if (dry != null)
+            {
+                _groundMaterial.SetTexture("_BaseMap", dry);
+                _groundMaterial.SetColor("_BaseColor", Color.white);
             }
         }
 
