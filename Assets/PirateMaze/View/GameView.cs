@@ -238,7 +238,7 @@ namespace PirateMaze.View
             _facing = OpenFacing(_run.PlayerRoom);
 
             BuildCells();
-            BuildGround();
+            BuildIsland();
             BuildSea();
             BuildPickups();
             BuildMonsters();
@@ -279,6 +279,18 @@ namespace PirateMaze.View
 
             BuildHedges();
             BuildCoast();
+        }
+
+        /// <summary>Остров одной поверхностью: плато плавно уходит под воду, шва нет.</summary>
+        private void BuildIsland()
+        {
+            Mesh mesh = IslandMesh.Build(_maze, Spacing, 0.05f, -0.55f, 1.3f, 3f);
+            if (mesh == null) return;
+
+            var host = new GameObject("Island");
+            host.transform.SetParent(_root, false);
+            host.AddComponent<MeshFilter>().sharedMesh = mesh;
+            host.AddComponent<MeshRenderer>().sharedMaterial = _groundMaterial;
         }
 
         /// <summary>Пол острова одним мешем: текстура течёт через клетки без швов.</summary>
