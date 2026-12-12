@@ -254,8 +254,6 @@ namespace PirateMaze.View
         /// </summary>
         private void BuildCells()
         {
-            float cell = Spacing - 0.3f;
-
             for (int room = 0; room < _maze.RoomCount; room++)
             {
                 GameObject roomRoot = new GameObject("Cell " + room);
