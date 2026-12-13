@@ -133,6 +133,7 @@ namespace PirateMaze.View
             if (_run == null) return;
 
             UpdateVisibility();
+            UpdateUiViewport();
             UpdateVisuals();
             RebuildHud();
 
@@ -156,6 +157,18 @@ namespace PirateMaze.View
         private void LateUpdate()
         {
             if (_run == null || _camera == null) return;
+
+            // В предпросмотре камера рисует ровно ту же вертикальную область,
+            // что и интерфейс, иначе кадр и HUD расходятся.
+            if (PortraitPreview && Screen.width > 0 && Screen.height > 0)
+            {
+                _camera.rect = new Rect(
+                    _uiViewport.x / Screen.width,
+                    0f,
+                    _uiViewport.width / Screen.width,
+                    1f);
+            }
+
             UpdateCamera();
         }
 
@@ -971,18 +984,57 @@ namespace PirateMaze.View
 
         // ---------- интерфейс ----------
 
+        /// <summary>
+        /// Интерфейс считается в опорной сетке 1080x1920 и масштабируется под
+        /// экран. Так он одинаков на всех телефонах, а в редакторе можно смотреть
+        /// честный вертикальный кадр, не меняя разрешение окна.
+        /// </summary>
+        private const float UiReferenceWidth = 1080f;
+        private const float UiReferenceHeight = 1920f;
+
+        private Rect _uiViewport;
         private Rect _topBar;
         private Rect _hpBar;
         private GUIStyle _style;
 
-        private float Scale
+        [Header("Интерфейс")]
+        public bool PortraitPreview = true;
+
+        private void UpdateUiViewport()
         {
-            get { return Mathf.Max(0.75f, Screen.height / 720f); }
+            if (Screen.height <= 0) return;
+
+            if (!PortraitPreview)
+            {
+                _uiViewport = new Rect(0f, 0f, Screen.width, Screen.height);
+                return;
+            }
+
+            float height = Screen.height;
+            float width = height * (UiReferenceWidth / UiReferenceHeight);
+
+            _uiViewport = new Rect((Screen.width - width) * 0.5f, 0f, width, height);
         }
 
-        private int FontSize(float baseSize)
+        private float UiScale
         {
-            return Mathf.RoundToInt(baseSize * Scale);
+            get { return _uiViewport.height > 0f ? _uiViewport.height / UiReferenceHeight : 1f; }
+        }
+
+        private float UiWidth
+        {
+            get { return _uiViewport.width / UiScale; }
+        }
+
+        private Rect ToScreen(Rect rect)
+        {
+            float scale = UiScale;
+
+            return new Rect(
+                _uiViewport.x + rect.x * scale,
+                _uiViewport.y + rect.y * scale,
+                rect.width * scale,
+                rect.height * scale);
         }
 
         private void RebuildHud()
@@ -991,26 +1043,22 @@ namespace PirateMaze.View
 
             _hudButtons.Clear();
 
-            float margin = Mathf.Clamp(Screen.width * 0.035f, 10f, 28f);
-            float barHeight = Mathf.Clamp(Screen.height * 0.075f, 52f, 88f);
+            float margin = 36f;
+            float barHeight = 132f;
 
-            _topBar = new Rect(margin, margin, Screen.width - margin * 2f, barHeight);
+            _topBar = new Rect(margin, margin, UiWidth - margin * 2f, barHeight);
 
-            float padding = barHeight * 0.2f;
-            float hpWidth = _topBar.width * 0.44f;
+            float padding = 26f;
+            _hpBar = new Rect(_topBar.x + padding, _topBar.y + barHeight * 0.5f - 22f, _topBar.width * 0.46f, 44f);
 
-            _hpBar = new Rect(_topBar.x + padding, _topBar.y + barHeight * 0.5f - barHeight * 0.15f,
-                hpWidth, barHeight * 0.3f);
-
-            float button = Mathf.Clamp(Screen.height * 0.085f, 56f, 88f);
-            float gap = button * 0.22f;
-            float bx = Screen.width - margin - button;
-            float by = Screen.height - margin - button;
+            float button = 168f;
+            float gap = 32f;
+            float bx = UiWidth - margin - button;
+            float by = UiReferenceHeight - margin - button;
 
             if (_run.Over)
             {
-                float width = Mathf.Min(Screen.width * 0.6f, 320f * Scale);
-                AddTextButton(new Rect((Screen.width - width) * 0.5f, Screen.height * 0.62f, width, button * 0.75f), "Новая вылазка", NewRun);
+                AddTextButton(new Rect((UiWidth - 760f) * 0.5f, UiReferenceHeight * 0.64f, 760f, 124f), "Новая вылазка", NewRun);
                 return;
             }
 
@@ -1019,8 +1067,7 @@ namespace PirateMaze.View
 
             if (_run.HasChest(_run.PlayerRoom))
             {
-                float width = Mathf.Min(Screen.width * 0.5f, 260f * Scale);
-                AddTextButton(new Rect((Screen.width - width) * 0.5f, by, width, button * 0.8f), "Открыть сундук", OpenChest);
+                AddTextButton(new Rect((UiWidth - 620f) * 0.5f, by + 14f, 620f, 140f), "Открыть сундук", OpenChest);
             }
         }
 
@@ -1062,12 +1109,33 @@ namespace PirateMaze.View
         {
             if (_run == null) return;
 
+            // В предпросмотре заливаем поля по бокам: иначе там висит старый кадр.
+            if (PortraitPreview)
+            {
+                var backdrop = new Color(0.04f, 0.05f, 0.07f, 1f);
+
+                FillScreen(new Rect(0f, 0f, _uiViewport.x, Screen.height), backdrop);
+                FillScreen(new Rect(_uiViewport.xMax, 0f, Screen.width - _uiViewport.xMax, Screen.height), backdrop);
+            }
+
             DrawTopBar();
             DrawButtons();
 
             if (_run.Over) DrawOutcome();
 
             if (_showMap) DrawMap();
+        }
+
+        private static void FillScreen(Rect rect, Color color)
+        {
+            if (rect.width <= 0f || rect.height <= 0f) return;
+
+            if (_white == null) _white = Texture2D.whiteTexture;
+
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, _white);
+            GUI.color = previous;
         }
 
         private void DrawTopBar()
@@ -1084,21 +1152,20 @@ namespace PirateMaze.View
 
             Fill(new Rect(_hpBar.x, _hpBar.y, _hpBar.width * ratio, _hpBar.height), health);
 
-            Label(new Rect(_hpBar.x, _hpBar.y - 4f, _hpBar.width, _hpBar.height + 8f),
-                _run.Hp + " / " + _run.MaxHp, FontSize(15), Color.white, TextAnchor.MiddleCenter);
+            Label(new Rect(_hpBar.x, _hpBar.y - 6f, _hpBar.width, _hpBar.height + 12f),
+                _run.Hp + " / " + _run.MaxHp, 32f, Color.white, TextAnchor.MiddleCenter);
 
-            float rightX = _topBar.xMax - _topBar.width * 0.06f;
-            float lineHeight = _topBar.height * 0.42f;
+            float rightEdge = _topBar.xMax - 26f;
 
-            var dayRect = new Rect(rightX - _topBar.width * 0.34f, _topBar.y + _topBar.height * 0.06f, _topBar.width * 0.34f, lineHeight);
-            Label(dayRect, "День " + Mathf.Min(_run.Turn + 1, DeadlineTurns) + " / " + DeadlineTurns, FontSize(17),
-                new Color(0.90f, 0.94f, 0.98f), TextAnchor.MiddleRight);
+            Label(new Rect(rightEdge - 460f, _topBar.y + 16f, 460f, 52f),
+                "День " + Mathf.Min(_run.Turn + 1, DeadlineTurns) + " / " + DeadlineTurns,
+                34f, new Color(0.90f, 0.94f, 0.98f), TextAnchor.MiddleRight);
 
-            var coinRect = new Rect(rightX - lineHeight, _topBar.y + _topBar.height * 0.5f, lineHeight, lineHeight);
-            GUI.DrawTexture(coinRect, UiIcons.Coin, ScaleMode.ScaleToFit, true);
+            var coinRect = new Rect(rightEdge - 56f, _topBar.y + 76f, 56f, 56f);
+            GUI.DrawTexture(ToScreen(coinRect), UiIcons.Coin, ScaleMode.ScaleToFit, true);
 
-            var goldRect = new Rect(coinRect.x - _topBar.width * 0.30f, coinRect.y, _topBar.width * 0.30f - lineHeight * 0.2f, lineHeight);
-            Label(goldRect, _run.Loot.ToString(), FontSize(19), new Color(0.98f, 0.87f, 0.52f), TextAnchor.MiddleRight);
+            Label(new Rect(coinRect.x - 320f, coinRect.y, 300f, 56f),
+                _run.Loot.ToString(), 36f, new Color(0.98f, 0.87f, 0.52f), TextAnchor.MiddleRight);
         }
 
         private void DrawButtons()
@@ -1108,70 +1175,70 @@ namespace PirateMaze.View
                 HudButton button = _hudButtons[i];
 
                 Fill(button.Rect, new Color(0.07f, 0.14f, 0.19f, 0.82f));
-                Stroke(button.Rect, Mathf.Max(2f, Scale * 2f), new Color(0.55f, 0.70f, 0.78f, 0.55f));
+                Stroke(button.Rect, 4f, new Color(0.55f, 0.70f, 0.78f, 0.55f));
 
                 if (button.Icon != null)
                 {
                     float inset = button.Rect.width * 0.17f;
                     GUI.DrawTexture(
-                        new Rect(button.Rect.x + inset, button.Rect.y + inset, button.Rect.width - inset * 2f, button.Rect.height - inset * 2f),
+                        ToScreen(new Rect(button.Rect.x + inset, button.Rect.y + inset, button.Rect.width - inset * 2f, button.Rect.height - inset * 2f)),
                         button.Icon, ScaleMode.ScaleToFit, true);
                 }
                 else
                 {
-                    Label(button.Rect, button.Label, FontSize(18), Color.white, TextAnchor.MiddleCenter);
+                    Label(button.Rect, button.Label, 44f, Color.white, TextAnchor.MiddleCenter);
                 }
             }
         }
 
         private void DrawOutcome()
         {
-            float width = Mathf.Min(Screen.width * 0.84f, 420f * Scale);
-            float height = Screen.height * 0.2f;
-            var rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.34f, width, height);
+            float width = 900f;
+            float height = 380f;
+            var rect = new Rect((UiWidth - width) * 0.5f, UiReferenceHeight * 0.36f, width, height);
 
-            Fill(rect, new Color(0.05f, 0.10f, 0.14f, 0.88f));
+            Fill(rect, new Color(0.05f, 0.10f, 0.14f, 0.9f));
 
             bool win = _run.Success;
 
-            Label(new Rect(rect.x, rect.y + rect.height * 0.18f, rect.width, rect.height * 0.34f),
+            Label(new Rect(rect.x, rect.y + 60f, rect.width, 120f),
                 win ? "Клад найден!" : "День закончился",
-                FontSize(30),
+                88f,
                 win ? new Color(0.98f, 0.84f, 0.38f) : new Color(0.95f, 0.62f, 0.50f),
                 TextAnchor.MiddleCenter);
 
-            Label(new Rect(rect.x, rect.y + rect.height * 0.56f, rect.width, rect.height * 0.28f),
+            Label(new Rect(rect.x, rect.y + 210f, rect.width, 80f),
                 _run.OverReason + "   ·   золота: " + _run.Loot,
-                FontSize(17), Color.white, TextAnchor.MiddleCenter);
+                40f, Color.white, TextAnchor.MiddleCenter);
         }
 
-        private void Label(Rect rect, string text, int size, Color color, TextAnchor anchor)
+        private void Label(Rect rect, string text, float size, Color color, TextAnchor anchor)
         {
             if (_style == null) _style = new GUIStyle(GUI.skin.label);
 
-            _style.fontSize = size;
+            _style.fontSize = Mathf.Max(8, Mathf.RoundToInt(size * UiScale));
             _style.alignment = anchor;
             _style.normal.textColor = color;
             _style.wordWrap = false;
 
-            GUI.Label(rect, text, _style);
+            GUI.Label(ToScreen(rect), text, _style);
         }
 
         // ---------- карта ----------
 
         private static Texture2D _white;
 
-        private static void Fill(Rect rect, Color color)
+        private void Fill(Rect rect, Color color)
         {
             if (_white == null) _white = Texture2D.whiteTexture;
 
             Color previous = GUI.color;
             GUI.color = color;
-            GUI.DrawTexture(rect, _white);
+            GUI.DrawTexture(ToScreen(rect), _white);
             GUI.color = previous;
         }
 
-        private static void Stroke(Rect rect, float thickness, Color color)
+        private void Stroke(Rect rect, float thickness, Color color)
         {
             Fill(new Rect(rect.x, rect.y, rect.width, thickness), color);
             Fill(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
@@ -1184,13 +1251,13 @@ namespace PirateMaze.View
         {
             if (_map == null || _maze == null) return;
 
-            float available = Mathf.Min(Screen.width * 0.86f, Screen.height * 0.66f);
+            float available = Mathf.Min(UiWidth * 0.86f, UiReferenceHeight * 0.62f);
             float cell = available / Mathf.Max(_maze.Width, _maze.Height);
 
             float width = cell * _maze.Width;
             float height = cell * _maze.Height;
-            float x = (Screen.width - width) * 0.5f;
-            float y = (Screen.height - height) * 0.5f;
+            float x = (UiWidth - width) * 0.5f;
+            float y = (UiReferenceHeight - height) * 0.5f;
 
             var parchment = new Color(0.76f, 0.66f, 0.47f);
             var paper = new Color(0.93f, 0.87f, 0.71f);
@@ -1256,7 +1323,7 @@ namespace PirateMaze.View
                 : new Color(0.23f, 0.40f, 0.20f);
         }
 
-        private static void Line(Vector2 from, Vector2 to, float thickness, Color color)
+        private void Line(Vector2 from, Vector2 to, float thickness, Color color)
         {
             float length = (to - from).magnitude;
             int steps = Mathf.Max(1, Mathf.CeilToInt(length / Mathf.Max(1f, thickness * 0.5f)));
@@ -1268,7 +1335,7 @@ namespace PirateMaze.View
             }
         }
 
-        private static void FillDirection(float x, float y, int facing, float length, float thickness, Color color)
+        private void FillDirection(float x, float y, int facing, float length, float thickness, Color color)
         {
             float half = thickness * 0.5f;
 
