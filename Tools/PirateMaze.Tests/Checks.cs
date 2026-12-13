@@ -44,6 +44,11 @@ namespace PirateMaze.Tests
             Check("баланс: шесть боёв обычно переживаются", SixFightsSurvivable);
             Check("баланс: семь боёв обычно заканчиваются смертью", SevenFightsFatal);
 
+            Check("карта: вперёд видно две клетки", MapSeesTwoAhead);
+            Check("карта: стена останавливает взгляд", MapStopsAtWall);
+            Check("карта: в стороны и назад по одной клетке", MapSeesSidesAndBack);
+            Check("карта: увиденное не забывается", MapKeepsMemory);
+
             return _failed;
         }
 
@@ -630,6 +635,117 @@ namespace PirateMaze.Tests
                 if (next < 0) return;
                 if (!run.TryMove(next)) return;
             }
+        }
+
+        // ---------- карта ----------
+
+        /// <summary>Прямой коридор шириной в одну клетку.</summary>
+        private static Maze Corridor(int length, int brokenLink = -1)
+        {
+            var maze = new Maze(length, 1);
+
+            for (int i = 0; i < length; i++) maze.Open[i] = true;
+
+            for (int i = 0; i + 1 < length; i++)
+            {
+                if (i == brokenLink) continue;
+                maze.Link(i, i + 1);
+            }
+
+            return maze;
+        }
+
+        /// <summary>Крест: центр, четыре соседа, все связаны с центром.</summary>
+        private static Maze Cross(out int center)
+        {
+            var maze = new Maze(3, 3);
+            center = maze.IndexOf(1, 1);
+
+            maze.Open[center] = true;
+
+            for (int side = 0; side < 4; side++)
+            {
+                GridPos cell = maze.Rooms[center].Plus(GridPos.Directions[side]);
+                int room = maze.IndexOf(cell.X, cell.Y);
+
+                maze.Open[room] = true;
+                maze.Link(center, room);
+            }
+
+            return maze;
+        }
+
+        private static string MapSeesTwoAhead()
+        {
+            Maze maze = Corridor(6);
+            var map = new ExpeditionMap(maze.RoomCount);
+
+            map.Observe(maze, 0, 1);
+
+            if (!map.IsVisited(0) || !map.IsVisited(1) || !map.IsVisited(2))
+                throw new Exception("не видно текущую клетку и две впереди");
+
+            if (map.IsVisited(3))
+                throw new Exception("видно дальше двух клеток вперёд");
+
+            return "видно 3 клетки из 6";
+        }
+
+        private static string MapStopsAtWall()
+        {
+            Maze maze = Corridor(6, 1);
+            var map = new ExpeditionMap(maze.RoomCount);
+
+            map.Observe(maze, 0, 1);
+
+            if (!map.IsVisited(1)) throw new Exception("ближняя клетка не видна");
+
+            if (map.IsVisited(2))
+                throw new Exception("взгляд прошёл сквозь стену");
+
+            return "стена держит";
+        }
+
+        private static string MapSeesSidesAndBack()
+        {
+            Maze maze = Cross(out int center);
+            var map = new ExpeditionMap(maze.RoomCount);
+
+            map.Observe(maze, center, 1);
+
+            int checkedRooms = 0;
+
+            for (int side = 0; side < 4; side++)
+            {
+                if (side == 1) continue;
+
+                GridPos cell = maze.Rooms[center].Plus(GridPos.Directions[side]);
+                int room = maze.IndexOf(cell.X, cell.Y);
+
+                if (!map.IsVisited(room))
+                    throw new Exception("не видно соседа с направления " + side);
+
+                checkedRooms++;
+            }
+
+            return "видны стороны и тыл: " + checkedRooms;
+        }
+
+        private static string MapKeepsMemory()
+        {
+            Maze maze = Corridor(6);
+            var map = new ExpeditionMap(maze.RoomCount);
+
+            map.Observe(maze, 0, 1);
+            map.Observe(maze, 4, 3);
+
+            if (!map.IsVisited(0))
+                throw new Exception("забыл стартовую клетку");
+
+            if (!map.IsVisited(5))
+                throw new Exception("не запомнил новую клетку");
+
+            return "посещено " + map.VisitedCount;
         }
 
         private static int NonShipNeighbour(Maze maze, int room)

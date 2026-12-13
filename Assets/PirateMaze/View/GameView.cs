@@ -15,12 +15,12 @@ namespace PirateMaze.View
     {
         [Header("Лабиринт")]
         public int Seed = 2024;
-        public int MazeWidth = 9;
-        public int MazeHeight = 7;
+        public int MazeWidth = 16;
+        public int MazeHeight = 12;
         public float ExtraEdgeRatio = 0.05f;
 
         [Header("Вылазка")]
-        public int DeadlineTurns = 80;
+        public int DeadlineTurns = 55;
 
         [Header("Камера")]
         public bool FirstPerson = false;
@@ -73,6 +73,11 @@ namespace PirateMaze.View
         private float _openTimer;
         private readonly List<GameObject> _roomObjects = new List<GameObject>();
         private readonly HashSet<int> _revealed = new HashSet<int>();
+
+        private ExpeditionMap _map;
+        private bool _showMap;
+        private int _mapSeenRoom = -1;
+        private int _mapSeenFacing = -1;
         private int _lastPlayerRoom = -1;
 
         private readonly List<string> _hudLines = new List<string>();
@@ -176,6 +181,7 @@ namespace PirateMaze.View
 
             if (keyboard.spaceKey.wasPressedThisFrame) DoAction(_run.Wait);
             if (keyboard.fKey.wasPressedThisFrame) DoAction(OpenChest);
+            if (keyboard.mKey.wasPressedThisFrame) _showMap = !_showMap;
         }
 
         private void Turn(int delta)
@@ -239,6 +245,12 @@ namespace PirateMaze.View
             FighterStats pirate = Balance.Player(1);
             _run = new RunSession(_maze, new ShipDeadlinePressure(DeadlineTurns), pirate.MaxHp, 1, new Rng(Seed));
             _run.ApplyDungeon(dungeon);
+
+            // Карта создаётся после наполнения: подсказка указывает на самый
+            // дальний сундук, то есть на настоящую цель вылазки.
+            _map = new ExpeditionMap(_maze.RoomCount, TreasureHintRoom(), 3);
+            _mapSeenRoom = -1;
+            _mapSeenFacing = -1;
 
             _facing = OpenFacing(_run.PlayerRoom);
 
@@ -726,6 +738,46 @@ namespace PirateMaze.View
                 _lastPlayerRoom = _run.PlayerRoom;
                 RevealFrom(_lastPlayerRoom);
             }
+
+            if (_map == null) return;
+
+            if (_run.PlayerRoom == _mapSeenRoom && _facing == _mapSeenFacing) return;
+
+            _mapSeenRoom = _run.PlayerRoom;
+            _mapSeenFacing = _facing;
+            _map.Observe(_maze, _mapSeenRoom, _mapSeenFacing);
+        }
+
+        /// <summary>Сундук дальше всех от корабля — на него и указывает карта.</summary>
+        private int TreasureHintRoom()
+        {
+            int best = -1;
+            int bestDistance = -1;
+
+            for (int i = 0; i < _run.Pickups.Count; i++)
+            {
+                Pickup pickup = _run.Pickups[i];
+                if (!pickup.IsChest) continue;
+
+                int distance = _maze.DistanceFromShip[pickup.Room];
+                if (distance <= bestDistance) continue;
+
+                bestDistance = distance;
+                best = pickup.Room;
+            }
+
+            if (best >= 0) return best;
+
+            for (int room = 0; room < _maze.RoomCount; room++)
+            {
+                if (!_maze.IsOpen(room)) continue;
+                if (_maze.DistanceFromShip[room] <= bestDistance) continue;
+
+                bestDistance = _maze.DistanceFromShip[room];
+                best = room;
+            }
+
+            return best;
         }
 
         private void RevealFrom(int room)
@@ -944,7 +996,7 @@ namespace PirateMaze.View
             else
             {
                 _hudLines.Add("W/S — шаг, A/D — вбок, Q/E — поворот");
-                _hudLines.Add("F — сундук, пробел — ждать, C — вид");
+                _hudLines.Add("F — сундук, пробел — ждать, C — вид, M — карта");
             }
 
             float y = PanelY + Padding + _hudLines.Count * LineHeight + 8f;
@@ -960,6 +1012,8 @@ namespace PirateMaze.View
 
                 AddButton(ref y, "Переждать ход (пробел)", _run.Wait);
 
+                AddButton(ref y, "Карта (M)", ToggleMap);
+
                 if (_run.HasRouteToShip())
                     AddButton(ref y, "Вернуться на корабль", _run.ReturnToShip);
                 else
@@ -967,6 +1021,12 @@ namespace PirateMaze.View
             }
 
             _hudHeight = y - PanelY + Padding;
+        }
+
+        private bool ToggleMap()
+        {
+            _showMap = !_showMap;
+            return true;
         }
 
         private void AddButton(ref float y, string label, Func<bool> action)
@@ -1011,6 +1071,96 @@ namespace PirateMaze.View
             {
                 GUI.Button(_hudButtons[i].Rect, _hudButtons[i].Label);
             }
+
+            if (_showMap) DrawMap();
+        }
+
+        // ---------- карта ----------
+
+        private static Texture2D _white;
+
+        private static void Fill(Rect rect, Color color)
+        {
+            if (_white == null) _white = Texture2D.whiteTexture;
+
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, _white);
+            GUI.color = previous;
+        }
+
+        private static void Stroke(Rect rect, float thickness, Color color)
+        {
+            Fill(new Rect(rect.x, rect.y, rect.width, thickness), color);
+            Fill(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
+            Fill(new Rect(rect.x, rect.y, thickness, rect.height), color);
+            Fill(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
+        }
+
+        /// <summary>Карта пирата: только то, что он уже видел, и примерное место клада.</summary>
+        private void DrawMap()
+        {
+            if (_map == null || _maze == null) return;
+
+            float available = Mathf.Min(Screen.width * 0.86f, Screen.height * 0.66f);
+            float cell = available / Mathf.Max(_maze.Width, _maze.Height);
+
+            float width = cell * _maze.Width;
+            float height = cell * _maze.Height;
+            float x = (Screen.width - width) * 0.5f;
+            float y = (Screen.height - height) * 0.5f;
+
+            var parchment = new Color(0.76f, 0.66f, 0.47f);
+            var paper = new Color(0.93f, 0.87f, 0.71f);
+            var ink = new Color(0.30f, 0.22f, 0.16f);
+            var red = new Color(0.72f, 0.16f, 0.11f);
+
+            Fill(new Rect(x - 14f, y - 14f, width + 28f, height + 28f), parchment);
+
+            float thickness = Mathf.Max(2f, cell * 0.09f);
+
+            for (int room = 0; room < _maze.RoomCount; room++)
+            {
+                if (!_map.IsVisited(room)) continue;
+
+                GridPos pos = _maze.Rooms[room];
+                float cx = x + pos.X * cell;
+                float cy = y + height - (pos.Y + 1) * cell;
+
+                Fill(new Rect(cx + 1f, cy + 1f, cell - 2f, cell - 2f), paper);
+
+                if (_map.HasWall(room, 0)) Fill(new Rect(cx, cy, cell, thickness), ink);
+                if (_map.HasWall(room, 2)) Fill(new Rect(cx, cy + cell - thickness, cell, thickness), ink);
+                if (_map.HasWall(room, 1)) Fill(new Rect(cx + cell - thickness, cy, thickness, cell), ink);
+                if (_map.HasWall(room, 3)) Fill(new Rect(cx, cy, thickness, cell), ink);
+            }
+
+            if (_map.HintRoom >= 0)
+            {
+                GridPos hint = _maze.Rooms[_map.HintRoom];
+                float size = cell * (_map.HintRadius * 2 + 1);
+                float hx = x + hint.X * cell + cell * 0.5f - size * 0.5f;
+                float hy = y + height - (hint.Y + 1) * cell + cell * 0.5f - size * 0.5f;
+
+                Stroke(new Rect(hx, hy, size, size), Mathf.Max(2f, cell * 0.12f), red);
+            }
+
+            GridPos me = _maze.Rooms[_run.PlayerRoom];
+            float px = x + me.X * cell + cell * 0.5f;
+            float py = y + height - me.Y * cell - cell * 0.5f;
+
+            FillDirection(px, py, _facing, cell * 0.5f, thickness, red);
+            Fill(new Rect(px - cell * 0.16f, py - cell * 0.16f, cell * 0.32f, cell * 0.32f), red);
+        }
+
+        private static void FillDirection(float x, float y, int facing, float length, float thickness, Color color)
+        {
+            float half = thickness * 0.5f;
+
+            if (facing == 0) Fill(new Rect(x - half, y - length, thickness, length), color);
+            else if (facing == 2) Fill(new Rect(x - half, y, thickness, length), color);
+            else if (facing == 1) Fill(new Rect(x, y - half, length, thickness), color);
+            else Fill(new Rect(x - length, y - half, length, thickness), color);
         }
     }
 }
