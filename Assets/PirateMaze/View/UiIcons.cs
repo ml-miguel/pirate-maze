@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace PirateMaze.View
 {
@@ -19,6 +19,7 @@ namespace PirateMaze.View
         {
             get
             {
+                if (_coin == null) _coin = Resources.Load<Texture2D>("Icons/coin");
                 if (_coin == null) _coin = BuildCoin();
                 return _coin;
             }
@@ -28,6 +29,7 @@ namespace PirateMaze.View
         {
             get
             {
+                if (_map == null) _map = Resources.Load<Texture2D>("Icons/map");
                 if (_map == null) _map = BuildMap();
                 return _map;
             }
@@ -37,6 +39,7 @@ namespace PirateMaze.View
         {
             get
             {
+                if (_ship == null) _ship = Resources.Load<Texture2D>("Icons/ship");
                 if (_ship == null) _ship = BuildShip();
                 return _ship;
             }
@@ -201,3 +204,4 @@ namespace PirateMaze.View
         }
     }
 }
+
