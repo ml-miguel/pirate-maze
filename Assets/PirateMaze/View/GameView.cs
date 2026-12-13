@@ -107,6 +107,7 @@ namespace PirateMaze.View
         {
             public Rect Rect;
             public string Label;
+            public Texture2D Icon;
             public Func<bool> Action;
         }
 
@@ -140,7 +141,7 @@ namespace PirateMaze.View
             {
                 Vector2 mouse = Mouse.current.position.ReadValue();
                 var guiPoint = new Vector2(mouse.x, Screen.height - mouse.y);
-                if (HudRect.Contains(guiPoint)) HandleHudClick(guiPoint);
+                HandleHudClick(guiPoint);
             }
 
             if (_run.Over)
@@ -970,57 +971,67 @@ namespace PirateMaze.View
 
         // ---------- интерфейс ----------
 
-        private Rect HudRect
+        private Rect _topBar;
+        private Rect _hpBar;
+        private GUIStyle _style;
+
+        private float Scale
         {
-            get { return new Rect(PanelX, PanelY, PanelWidth, _hudHeight); }
+            get { return Mathf.Max(0.75f, Screen.height / 720f); }
+        }
+
+        private int FontSize(float baseSize)
+        {
+            return Mathf.RoundToInt(baseSize * Scale);
         }
 
         private void RebuildHud()
         {
             if (_run == null) return;
 
-            _hudLines.Clear();
             _hudButtons.Clear();
 
-            _hudLines.Add("HP: " + _run.Hp + " / " + _run.MaxHp);
-            _hudLines.Add("Ход: " + _run.Turn + " / " + DeadlineTurns);
-            _hudLines.Add("На руках: " + _run.Loot);
-            _hudLines.Add("На корабле: " + _run.BankedLoot);
-            _hudLines.Add("Монстров: " + _run.MonstersDefeated + ", сундуков: " + _run.ChestsOpened);
+            float margin = Mathf.Clamp(Screen.width * 0.035f, 10f, 28f);
+            float barHeight = Mathf.Clamp(Screen.height * 0.075f, 52f, 88f);
+
+            _topBar = new Rect(margin, margin, Screen.width - margin * 2f, barHeight);
+
+            float padding = barHeight * 0.2f;
+            float hpWidth = _topBar.width * 0.44f;
+
+            _hpBar = new Rect(_topBar.x + padding, _topBar.y + barHeight * 0.5f - barHeight * 0.15f,
+                hpWidth, barHeight * 0.3f);
+
+            float button = Mathf.Clamp(Screen.height * 0.085f, 56f, 88f);
+            float gap = button * 0.22f;
+            float bx = Screen.width - margin - button;
+            float by = Screen.height - margin - button;
 
             if (_run.Over)
             {
-                _hudLines.Add("Вылазка окончена: " + _run.OverReason);
-                _hudLines.Add("Итог на корабле: " + _run.BankedLoot);
+                float width = Mathf.Min(Screen.width * 0.6f, 320f * Scale);
+                AddTextButton(new Rect((Screen.width - width) * 0.5f, Screen.height * 0.62f, width, button * 0.75f), "Новая вылазка", NewRun);
+                return;
             }
-            else
+
+            AddIconButton(new Rect(bx, by, button, button), UiIcons.Map, ToggleMap);
+            AddIconButton(new Rect(bx - button - gap, by, button, button), UiIcons.Ship, LeaveIsland);
+
+            if (_run.HasChest(_run.PlayerRoom))
             {
-                _hudLines.Add("W/S — шаг, A/D — вбок, Q/E — поворот");
-                _hudLines.Add("F — сундук, пробел — ждать, C — вид, M — карта");
+                float width = Mathf.Min(Screen.width * 0.5f, 260f * Scale);
+                AddTextButton(new Rect((Screen.width - width) * 0.5f, by, width, button * 0.8f), "Открыть сундук", OpenChest);
             }
+        }
 
-            float y = PanelY + Padding + _hudLines.Count * LineHeight + 8f;
+        private void AddIconButton(Rect rect, Texture2D icon, Func<bool> action)
+        {
+            _hudButtons.Add(new HudButton { Rect = rect, Icon = icon, Action = action });
+        }
 
-            if (_run.Over)
-            {
-                AddButton(ref y, "Новая вылазка (Enter)", NewRun);
-            }
-            else
-            {
-                if (_run.HasChest(_run.PlayerRoom))
-                    AddButton(ref y, "Открыть сундук (F)", OpenChest);
-
-                AddButton(ref y, "Переждать ход (пробел)", _run.Wait);
-
-                AddButton(ref y, "Карта (M)", ToggleMap);
-
-                if (_run.HasRouteToShip())
-                    AddButton(ref y, "Вернуться на корабль", _run.ReturnToShip);
-                else
-                    AddButton(ref y, "Сбежать на шлюпке", Escape);
-            }
-
-            _hudHeight = y - PanelY + Padding;
+        private void AddTextButton(Rect rect, string label, Func<bool> action)
+        {
+            _hudButtons.Add(new HudButton { Rect = rect, Label = label, Action = action });
         }
 
         private bool ToggleMap()
@@ -1029,16 +1040,10 @@ namespace PirateMaze.View
             return true;
         }
 
-        private void AddButton(ref float y, string label, Func<bool> action)
+        /// <summary>Уйти с острова: своим ходом, а если пути нет — шлюпкой.</summary>
+        private bool LeaveIsland()
         {
-            _hudButtons.Add(new HudButton
-            {
-                Rect = new Rect(PanelX + Padding, y, PanelWidth - Padding * 2f, ButtonHeight),
-                Label = label,
-                Action = action
-            });
-
-            y += ButtonHeight + 6f;
+            return _run.HasRouteToShip() ? _run.ReturnToShip() : Escape();
         }
 
         private void HandleHudClick(Vector2 guiPoint)
@@ -1055,24 +1060,101 @@ namespace PirateMaze.View
 
         private void OnGUI()
         {
-            if (_run == null || _hudLines.Count == 0) return;
+            if (_run == null) return;
 
-            GUI.Box(HudRect, string.Empty);
+            DrawTopBar();
+            DrawButtons();
 
-            float y = PanelY + Padding;
-
-            for (int i = 0; i < _hudLines.Count; i++)
-            {
-                GUI.Label(new Rect(PanelX + Padding, y, PanelWidth - Padding * 2f, LineHeight), _hudLines[i]);
-                y += LineHeight;
-            }
-
-            for (int i = 0; i < _hudButtons.Count; i++)
-            {
-                GUI.Button(_hudButtons[i].Rect, _hudButtons[i].Label);
-            }
+            if (_run.Over) DrawOutcome();
 
             if (_showMap) DrawMap();
+        }
+
+        private void DrawTopBar()
+        {
+            Fill(_topBar, new Color(0.05f, 0.11f, 0.16f, 0.74f));
+
+            Fill(_hpBar, new Color(0f, 0f, 0f, 0.45f));
+
+            float ratio = _run.MaxHp > 0 ? Mathf.Clamp01((float)_run.Hp / _run.MaxHp) : 0f;
+
+            Color health = ratio > 0.5f
+                ? new Color(0.45f, 0.78f, 0.35f)
+                : (ratio > 0.25f ? new Color(0.93f, 0.72f, 0.25f) : new Color(0.86f, 0.28f, 0.22f));
+
+            Fill(new Rect(_hpBar.x, _hpBar.y, _hpBar.width * ratio, _hpBar.height), health);
+
+            Label(new Rect(_hpBar.x, _hpBar.y - 4f, _hpBar.width, _hpBar.height + 8f),
+                _run.Hp + " / " + _run.MaxHp, FontSize(15), Color.white, TextAnchor.MiddleCenter);
+
+            float rightX = _topBar.xMax - _topBar.width * 0.06f;
+            float lineHeight = _topBar.height * 0.42f;
+
+            var dayRect = new Rect(rightX - _topBar.width * 0.34f, _topBar.y + _topBar.height * 0.06f, _topBar.width * 0.34f, lineHeight);
+            Label(dayRect, "День " + Mathf.Min(_run.Turn + 1, DeadlineTurns) + " / " + DeadlineTurns, FontSize(17),
+                new Color(0.90f, 0.94f, 0.98f), TextAnchor.MiddleRight);
+
+            var coinRect = new Rect(rightX - lineHeight, _topBar.y + _topBar.height * 0.5f, lineHeight, lineHeight);
+            GUI.DrawTexture(coinRect, UiIcons.Coin, ScaleMode.ScaleToFit, true);
+
+            var goldRect = new Rect(coinRect.x - _topBar.width * 0.30f, coinRect.y, _topBar.width * 0.30f - lineHeight * 0.2f, lineHeight);
+            Label(goldRect, _run.Loot.ToString(), FontSize(19), new Color(0.98f, 0.87f, 0.52f), TextAnchor.MiddleRight);
+        }
+
+        private void DrawButtons()
+        {
+            for (int i = 0; i < _hudButtons.Count; i++)
+            {
+                HudButton button = _hudButtons[i];
+
+                Fill(button.Rect, new Color(0.07f, 0.14f, 0.19f, 0.82f));
+                Stroke(button.Rect, Mathf.Max(2f, Scale * 2f), new Color(0.55f, 0.70f, 0.78f, 0.55f));
+
+                if (button.Icon != null)
+                {
+                    float inset = button.Rect.width * 0.17f;
+                    GUI.DrawTexture(
+                        new Rect(button.Rect.x + inset, button.Rect.y + inset, button.Rect.width - inset * 2f, button.Rect.height - inset * 2f),
+                        button.Icon, ScaleMode.ScaleToFit, true);
+                }
+                else
+                {
+                    Label(button.Rect, button.Label, FontSize(18), Color.white, TextAnchor.MiddleCenter);
+                }
+            }
+        }
+
+        private void DrawOutcome()
+        {
+            float width = Mathf.Min(Screen.width * 0.84f, 420f * Scale);
+            float height = Screen.height * 0.2f;
+            var rect = new Rect((Screen.width - width) * 0.5f, Screen.height * 0.34f, width, height);
+
+            Fill(rect, new Color(0.05f, 0.10f, 0.14f, 0.88f));
+
+            bool win = _run.Success;
+
+            Label(new Rect(rect.x, rect.y + rect.height * 0.18f, rect.width, rect.height * 0.34f),
+                win ? "Клад найден!" : "День закончился",
+                FontSize(30),
+                win ? new Color(0.98f, 0.84f, 0.38f) : new Color(0.95f, 0.62f, 0.50f),
+                TextAnchor.MiddleCenter);
+
+            Label(new Rect(rect.x, rect.y + rect.height * 0.56f, rect.width, rect.height * 0.28f),
+                _run.OverReason + "   ·   золота: " + _run.Loot,
+                FontSize(17), Color.white, TextAnchor.MiddleCenter);
+        }
+
+        private void Label(Rect rect, string text, int size, Color color, TextAnchor anchor)
+        {
+            if (_style == null) _style = new GUIStyle(GUI.skin.label);
+
+            _style.fontSize = size;
+            _style.alignment = anchor;
+            _style.normal.textColor = color;
+            _style.wordWrap = false;
+
+            GUI.Label(rect, text, _style);
         }
 
         // ---------- карта ----------

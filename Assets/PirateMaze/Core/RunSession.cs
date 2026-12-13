@@ -60,8 +60,13 @@ namespace PirateMaze.Core
         /// <summary>Вылазка закончилась, и пират успел на корабль.</summary>
         public bool Success
         {
-            get { return Over && AtShip; }
+            get { return Over && TreasureFound; }
         }
+
+        /// <summary>Комната с кладом — самый дальний сундук. Найдёшь его, и день удался.</summary>
+        public int TreasureRoom { get; private set; }
+
+        public bool TreasureFound { get; private set; }
 
         /// <summary>
         /// Есть ли ещё путь до корабля. Если нет — вид меняет кнопку «вернуться»
@@ -76,8 +81,40 @@ namespace PirateMaze.Core
         public void ApplyDungeon(Dungeon dungeon)
         {
             if (dungeon == null) return;
+
             Monsters.AddRange(dungeon.Monsters);
             Pickups.AddRange(dungeon.Pickups);
+
+            TreasureRoom = FarthestChest();
+        }
+
+        /// <summary>Клад — самый дальний сундук: до него и надо дожить за день.</summary>
+        private int FarthestChest()
+        {
+            int best = -1;
+            int bestDistance = -1;
+
+            // У собранного генератором лабиринта дистанции уже посчитаны,
+            // у собранного вручную их может не быть.
+            int[] distances = Maze.DistanceFromShip;
+            if (distances == null || distances.Length != Maze.RoomCount)
+            {
+                distances = Maze.Distances(Maze.ShipRoom);
+            }
+
+            for (int i = 0; i < Pickups.Count; i++)
+            {
+                Pickup pickup = Pickups[i];
+                if (!pickup.IsChest) continue;
+
+                int distance = pickup.Room < distances.Length ? distances[pickup.Room] : -1;
+                if (distance <= bestDistance) continue;
+
+                bestDistance = distance;
+                best = pickup.Room;
+            }
+
+            return best;
         }
 
         public void AddMonster(Monster monster)
@@ -141,6 +178,14 @@ namespace PirateMaze.Core
             chest.Taken = true;
             ChestsOpened++;
             AddLoot(chest.Amount);
+
+            if (chest.Room == TreasureRoom)
+            {
+                TreasureFound = true;
+                Over = true;
+                OverReason = "клад найден";
+                return true;
+            }
 
             TickMonsters();
             return true;

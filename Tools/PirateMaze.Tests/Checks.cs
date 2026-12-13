@@ -48,6 +48,7 @@ namespace PirateMaze.Tests
             Check("карта: стена останавливает взгляд", MapStopsAtWall);
             Check("карта: в стороны и назад по одной клетке", MapSeesSidesAndBack);
             Check("карта: увиденное не забывается", MapKeepsMemory);
+            Check("клад: вскрытие дальнего сундука приносит победу", TreasureChestWins);
 
             return _failed;
         }
@@ -675,8 +676,35 @@ namespace PirateMaze.Tests
             return maze;
         }
 
-        private static string MapSeesTwoAhead()
+        private static string TreasureChestWins()
         {
+            Maze maze = Corridor(4);
+            maze.ShipRoom = 0;
+
+            var dungeon = new Dungeon();
+            dungeon.Pickups.Add(new Pickup(1, 10, true));
+            dungeon.Pickups.Add(new Pickup(3, 50, true));
+
+            var run = new RunSession(maze, new ToggleBlockPressure(), 100, 1, new Rng(7));
+            run.ApplyDungeon(dungeon);
+
+            if (run.TreasureRoom != 3)
+                throw new Exception("клад назначен не в дальнем сундуке: " + run.TreasureRoom);
+
+            for (int room = 1; room <= 3; room++)
+            {
+                if (!run.TryMove(room)) throw new Exception("шаг в комнату " + room + " не прошёл");
+            }
+
+            if (!run.OpenChestHere()) throw new Exception("сундук не открылся");
+
+            if (!run.Over) throw new Exception("вылазка не завершилась");
+            if (!run.Success) throw new Exception("победа не засчитана");
+
+            return run.OverReason;
+        }
+
+        private static string MapSeesTwoAhead()        {
             Maze maze = Corridor(6);
             var map = new ExpeditionMap(maze.RoomCount);
 
