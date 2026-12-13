@@ -1118,6 +1118,7 @@ namespace PirateMaze.View
                 FillScreen(new Rect(_uiViewport.xMax, 0f, Screen.width - _uiViewport.xMax, Screen.height), backdrop);
             }
 
+            DrawTopScrim();
             DrawTopBar();
             DrawButtons();
 
@@ -1138,11 +1139,25 @@ namespace PirateMaze.View
             GUI.color = previous;
         }
 
+        /// <summary>Мягкое затемнение сверху вместо панели: текст читается, блока нет.</summary>
+        private void DrawTopScrim()
+        {
+            const int strips = 14;
+            const float height = 340f;
+            float stripHeight = height / strips;
+
+            for (int i = 0; i < strips; i++)
+            {
+                float t = 1f - (float)i / strips;
+                float alpha = 0.52f * t * t;
+
+                Fill(new Rect(0f, i * stripHeight, UiWidth, stripHeight + 1f), new Color(0.02f, 0.05f, 0.08f, alpha));
+            }
+        }
+
         private void DrawTopBar()
         {
-            Fill(_topBar, new Color(0.05f, 0.11f, 0.16f, 0.74f));
-
-            Fill(_hpBar, new Color(0f, 0f, 0f, 0.45f));
+            Fill(_hpBar, new Color(0f, 0f, 0f, 0.42f));
 
             float ratio = _run.MaxHp > 0 ? Mathf.Clamp01((float)_run.Hp / _run.MaxHp) : 0f;
 
@@ -1174,20 +1189,22 @@ namespace PirateMaze.View
             {
                 HudButton button = _hudButtons[i];
 
-                Fill(button.Rect, new Color(0.07f, 0.14f, 0.19f, 0.82f));
-                Stroke(button.Rect, 4f, new Color(0.55f, 0.70f, 0.78f, 0.55f));
-
-                if (button.Icon != null)
+                if (button.Icon == null)
                 {
-                    float inset = button.Rect.width * 0.17f;
-                    GUI.DrawTexture(
-                        ToScreen(new Rect(button.Rect.x + inset, button.Rect.y + inset, button.Rect.width - inset * 2f, button.Rect.height - inset * 2f)),
-                        button.Icon, ScaleMode.ScaleToFit, true);
-                }
-                else
-                {
+                    Fill(button.Rect, new Color(0.06f, 0.12f, 0.17f, 0.78f));
                     Label(button.Rect, button.Label, 44f, Color.white, TextAnchor.MiddleCenter);
+                    continue;
                 }
+
+                // Иконка и есть кнопка: только она и мягкая тень под ней.
+                Color previous = GUI.color;
+                GUI.color = new Color(0f, 0f, 0f, 0.38f);
+                GUI.DrawTexture(
+                    ToScreen(new Rect(button.Rect.x, button.Rect.y + button.Rect.height * 0.05f, button.Rect.width, button.Rect.height)),
+                    button.Icon, ScaleMode.ScaleToFit, true);
+                GUI.color = previous;
+
+                GUI.DrawTexture(ToScreen(button.Rect), button.Icon, ScaleMode.ScaleToFit, true);
             }
         }
 
