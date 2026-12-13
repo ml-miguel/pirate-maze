@@ -1211,10 +1211,10 @@ namespace PirateMaze.View
 
                 Fill(new Rect(cx + 1f, cy + 1f, cell - 2f, cell - 2f), paper);
 
-                if (_map.HasWall(room, 0)) Fill(new Rect(cx, cy, cell, thickness), ink);
-                if (_map.HasWall(room, 2)) Fill(new Rect(cx, cy + cell - thickness, cell, thickness), ink);
-                if (_map.HasWall(room, 1)) Fill(new Rect(cx + cell - thickness, cy, thickness, cell), ink);
-                if (_map.HasWall(room, 3)) Fill(new Rect(cx, cy, thickness, cell), ink);
+                if (_map.HasWall(room, 0)) Fill(new Rect(cx, cy, cell, thickness), WallColor(room, 0));
+                if (_map.HasWall(room, 2)) Fill(new Rect(cx, cy + cell - thickness, cell, thickness), WallColor(room, 2));
+                if (_map.HasWall(room, 1)) Fill(new Rect(cx + cell - thickness, cy, thickness, cell), WallColor(room, 1));
+                if (_map.HasWall(room, 3)) Fill(new Rect(cx, cy, thickness, cell), WallColor(room, 3));
             }
 
             if (_map.HintRoom >= 0)
@@ -1224,7 +1224,16 @@ namespace PirateMaze.View
                 float hx = x + hint.X * cell + cell * 0.5f - size * 0.5f;
                 float hy = y + height - (hint.Y + 1) * cell + cell * 0.5f - size * 0.5f;
 
-                Stroke(new Rect(hx, hy, size, size), Mathf.Max(2f, cell * 0.12f), red);
+                Stroke(new Rect(hx, hy, size, size), Mathf.Max(1.5f, cell * 0.07f), red);
+
+                // Сам крест: карта врёт только в том, насколько он точен, но он есть.
+                float centerX = hx + size * 0.5f;
+                float centerY = hy + size * 0.5f;
+                float arm = size * 0.17f;
+                float stroke = Mathf.Max(3f, cell * 0.13f);
+
+                Line(new Vector2(centerX - arm, centerY - arm), new Vector2(centerX + arm, centerY + arm), stroke, red);
+                Line(new Vector2(centerX + arm, centerY - arm), new Vector2(centerX - arm, centerY + arm), stroke, red);
             }
 
             GridPos me = _maze.Rooms[_run.PlayerRoom];
@@ -1233,6 +1242,30 @@ namespace PirateMaze.View
 
             FillDirection(px, py, _facing, cell * 0.5f, thickness, red);
             Fill(new Rect(px - cell * 0.16f, py - cell * 0.16f, cell * 0.32f, cell * 0.32f), red);
+        }
+
+        /// <summary>Цвет стены: море и заросли на карте выглядят по-разному.</summary>
+        private Color WallColor(int room, int side)
+        {
+            GridPos cell = _maze.Rooms[room].Plus(GridPos.Directions[side]);
+
+            if (!_maze.InBounds(cell.X, cell.Y)) return new Color(0.20f, 0.46f, 0.58f);
+
+            return _maze.IsWater(_maze.IndexOf(cell.X, cell.Y))
+                ? new Color(0.20f, 0.46f, 0.58f)
+                : new Color(0.23f, 0.40f, 0.20f);
+        }
+
+        private static void Line(Vector2 from, Vector2 to, float thickness, Color color)
+        {
+            float length = (to - from).magnitude;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(length / Mathf.Max(1f, thickness * 0.5f)));
+
+            for (int i = 0; i <= steps; i++)
+            {
+                Vector2 point = Vector2.Lerp(from, to, (float)i / steps);
+                Fill(new Rect(point.x - thickness * 0.5f, point.y - thickness * 0.5f, thickness, thickness), color);
+            }
         }
 
         private static void FillDirection(float x, float y, int facing, float length, float thickness, Color color)
