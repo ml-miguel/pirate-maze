@@ -418,7 +418,7 @@ namespace PirateMaze.View
 
             for (int i = 0; i < count; i++)
             {
-                string prefab = rng.Next(3) == 0 ? "Palm" : (rng.Next(2) == 0 ? "Pebble" : "Bush");
+                string prefab = rng.Next(3) == 0 ? "PalmAI" : (rng.Next(2) == 0 ? "Pebble" : "Bush");
                 float scale = 0.25f + (float)rng.NextDouble() * 0.25f;
 
                 int index = (corner + i) % 4;
