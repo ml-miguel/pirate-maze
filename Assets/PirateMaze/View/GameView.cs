@@ -448,14 +448,13 @@ namespace PirateMaze.View
             var seaRenderer = sea.GetComponentInChildren<Renderer>();
             Texture2D water = Resources.Load<Texture2D>("Textures/water");
 
-            if (seaRenderer != null && water != null)
+            if (seaRenderer != null)
             {
                 Material seaMaterial = seaRenderer.material;
-                seaMaterial.SetTexture("_BaseMap", water);
-                seaMaterial.SetTextureScale("_BaseMap", new Vector2(6f, 6f));
-                seaMaterial.SetColor("_BaseColor", new Color(0.80f, 0.95f, 0.95f));
 
-                sea.AddComponent<UvScroll>().Configure(new Vector2(0.012f, 0.007f));
+                // Игрушечная бирюза: ровный цвет, без фототекстуры.
+                seaMaterial.SetColor("_BaseColor", new Color(0.18f, 0.72f, 0.78f));
+                seaMaterial.SetFloat("_Smoothness", 0.55f);
             }
 
             float size = Mathf.Max(_maze.Width, _maze.Height) * Spacing * 4f / 120f;
@@ -834,12 +833,13 @@ namespace PirateMaze.View
             }
 
             sun.type = LightType.Directional;
-            sun.intensity = 1.3f;
+            sun.intensity = 1.45f;
+            sun.color = new Color(1f, 0.97f, 0.90f);
             sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+            sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
 
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.55f, 0.57f, 0.60f);
+            RenderSettings.ambientLight = new Color(0.62f, 0.72f, 0.82f);
 
             var torchObject = new GameObject("Torch");
             torchObject.transform.SetParent(transform, false);
@@ -885,23 +885,10 @@ namespace PirateMaze.View
             _coinMaterial = Primitives.CreateMaterial(new Color(1.00f, 0.86f, 0.32f));
             _sailMaterial = Primitives.CreateMaterial(new Color(0.93f, 0.90f, 0.82f));
 
-            _coastMaterial = Primitives.CreateMaterial(Color.white);
+            _coastMaterial = Primitives.CreateMaterial(new Color(0.90f, 0.80f, 0.60f));
 
-            Texture2D wet = Resources.Load<Texture2D>("Textures/sand_wet");
-            if (wet != null)
-            {
-                _coastMaterial.SetTexture("_BaseMap", wet);
-                _coastMaterial.SetColor("_BaseColor", Color.white);
-            }
-
-            _groundMaterial = Primitives.CreateMaterial(Color.white);
-
-            Texture2D dry = Resources.Load<Texture2D>("Textures/sand_dry");
-            if (dry != null)
-            {
-                _groundMaterial.SetTexture("_BaseMap", dry);
-                _groundMaterial.SetColor("_BaseColor", Color.white);
-            }
+            // Игрушечный песок: ровный тёплый цвет без фотофактуры.
+            _groundMaterial = Primitives.CreateMaterial(new Color(0.96f, 0.86f, 0.66f));
 
             _foamMaterial = Primitives.CreateTransparent(Color.white, 1f);
 
@@ -912,14 +899,7 @@ namespace PirateMaze.View
                 _foamMaterial.SetTextureScale("_BaseMap", new Vector2(2.5f, 1f));
             }
 
-            _shallowMaterial = Primitives.CreateTransparent(new Color(0.45f, 0.90f, 0.88f), 0.35f);
-
-            Texture2D waterTex = Resources.Load<Texture2D>("Textures/water");
-            if (waterTex != null)
-            {
-                _shallowMaterial.SetTexture("_BaseMap", waterTex);
-                _shallowMaterial.SetTextureScale("_BaseMap", new Vector2(3f, 3f));
-            }
+            _shallowMaterial = Primitives.CreateTransparent(new Color(0.42f, 0.90f, 0.88f), 0.40f);
         }
 
         // ---------- действия ----------
