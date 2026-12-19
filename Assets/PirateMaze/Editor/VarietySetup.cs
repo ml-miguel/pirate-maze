@@ -1,4 +1,4 @@
-using UnityEditor;
+﻿using UnityEditor;
 using UnityEngine;
 
 namespace PirateMaze.EditorTools
@@ -14,15 +14,16 @@ namespace PirateMaze.EditorTools
         private const string Models = "Assets/PirateMaze/Resources/Models/";
         private const string Prefabs = "Assets/PirateMaze/Resources/Prefabs/";
 
-        private const string PlantA = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/Palm Plant_A.prefab";
-        private const string PlantB = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/PalmPlant_B.prefab";
-        private const string PlantDouble = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/palmPlant_Double.prefab";
-        private const string Leafy = "Assets/Import/Stylized Pirate Asset Set/Prefabs/Vegetation/Leafy Plant.prefab";
+        private const string PlantA = "Assets/PirateMaze/Resources/Prefabs/PalmAI.prefab";
+        private const string PlantB = "Assets/PirateMaze/Resources/Prefabs/PalmB.prefab";
+        private const string PlantDouble = "Assets/PirateMaze/Resources/Prefabs/BushAI.prefab";
+        private const string Leafy = "Assets/PirateMaze/Resources/Prefabs/FernAI.prefab";
 
-        private const string Palm1 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm1.prefab";
-        private const string Palm2 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm2.prefab";
-        private const string Palm3 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm3.prefab";
-        private const string Palm4 = "Assets/Import/PolyRonin/Desert Oasis Pack/Prefabs/Palm4.prefab";
+        private const string RockAI = "Assets/PirateMaze/Resources/Prefabs/RockBigAI.prefab";
+        private const string Palm1 = "Assets/PirateMaze/Resources/Prefabs/PalmAI.prefab";
+        private const string Palm2 = "Assets/PirateMaze/Resources/Prefabs/PalmB.prefab";
+        private const string Palm3 = "Assets/PirateMaze/Resources/Prefabs/PalmAI.prefab";
+        private const string Palm4 = "Assets/PirateMaze/Resources/Prefabs/PalmB.prefab";
 
         private struct Piece
         {
@@ -116,24 +117,24 @@ namespace PirateMaze.EditorTools
             // посреди песка выглядит как декорация, а не как препятствие.
             Build("RockA", new[]
             {
-                new Piece("rock", new Vector3(0f, 0f, 0f), 4.0f, 25f),
-                new Piece("rock", new Vector3(0.8f, 0f, 0.6f), 2.4f, 140f),
+                new Piece(RockAI, new Vector3(0f, 0f, 0f), 4.0f, 25f),
+                new Piece(RockAI, new Vector3(0.8f, 0f, 0.6f), 2.4f, 140f),
                 new Piece(PlantB, new Vector3(-0.9f, 0f, 0.7f), 1.2f, 60f),
                 new Piece(Leafy, new Vector3(0.85f, 0f, -0.75f), 0.7f, 200f)
             });
 
             Build("RockB", new[]
             {
-                new Piece("rock", new Vector3(-0.7f, 0f, -0.45f), 2.7f, 70f),
-                new Piece("rock", new Vector3(0.65f, 0f, -0.1f), 3.1f, 200f),
-                new Piece("rock", new Vector3(0.05f, 0f, 0.8f), 2.1f, 320f),
+                new Piece(RockAI, new Vector3(-0.7f, 0f, -0.45f), 2.7f, 70f),
+                new Piece(RockAI, new Vector3(0.65f, 0f, -0.1f), 3.1f, 200f),
+                new Piece(RockAI, new Vector3(0.05f, 0f, 0.8f), 2.1f, 320f),
                 new Piece(PlantA, new Vector3(-1.0f, 0f, 0.6f), 1.8f, 20f),
                 new Piece(PlantB, new Vector3(1.0f, 0f, 0.55f), 1.3f, 150f)
             });
 
             Build("RockC", new[]
             {
-                new Piece("rock", new Vector3(0f, 0f, 0f), 4.6f, 300f),
+                new Piece(RockAI, new Vector3(0f, 0f, 0f), 4.6f, 300f),
                 new Piece(PlantDouble, new Vector3(-0.8f, 0f, 0.6f), 1.6f, 90f),
                 new Piece(PlantB, new Vector3(0.8f, 0f, -0.6f), 1.3f, 240f),
                 new Piece(Leafy, new Vector3(0.7f, 0f, 0.75f), 0.8f, 30f)
@@ -208,3 +209,4 @@ namespace PirateMaze.EditorTools
         }
     }
 }
+

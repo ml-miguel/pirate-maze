@@ -65,7 +65,7 @@ namespace PirateMaze.View
         private Animator _playerAnimator;
 
         private static readonly string[] _wallVariants = { "Hedge", "WallA", "WallB", "WallC" };
-        private static readonly string[] _rockVariants = { "Rock", "RockA", "RockB", "RockC" };
+        private static readonly string[] _rockVariants = { "RockBigAI", "RockSmallAI" };
         private static readonly string[] _thicketVariants = { "CellThicket", "ThicketA", "ThicketB", "ThicketC" };
         private readonly List<Transform> _pickupViews = new List<Transform>();
         private readonly List<bool> _pickupIsChest = new List<bool>();
@@ -418,7 +418,12 @@ namespace PirateMaze.View
 
             for (int i = 0; i < count; i++)
             {
-                string prefab = rng.Next(3) == 0 ? "PalmAI" : (rng.Next(2) == 0 ? "Pebble" : "Bush");
+                double roll = rng.NextDouble();
+                string prefab = roll < 0.35 ? "PalmAI"
+                    : roll < 0.6 ? "PalmB"
+                    : roll < 0.8 ? "BushAI"
+                    : roll < 0.92 ? "FernAI"
+                    : "RockSmallAI";
                 float scale = 0.25f + (float)rng.NextDouble() * 0.25f;
 
                 int index = (corner + i) % 4;

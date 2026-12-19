@@ -1,11 +1,13 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 
 namespace PirateMaze.EditorTools
 {
     /// <summary>
-    /// Собирает префаб из сгенерированной модели пальмы: два куска (ствол и
-    /// крона) с плоскими цветами, масштаб под высоту, низ на нуле.
+    /// Собирает префабы из сгенерированных моделей: куски с плоскими цветами,
+    /// масштаб под высоту, низ на нуле. Каждый префаб — один объект, готовый
+    /// к постановке в мир.
     /// </summary>
     public static class AiPrefabSetup
     {
@@ -13,41 +15,75 @@ namespace PirateMaze.EditorTools
         private const string Prefabs = "Assets/PirateMaze/Resources/Prefabs/";
         private const string Materials = "Assets/PirateMaze/Materials/";
 
-        [MenuItem("PirateMaze/Rebuild AI Palm")]
-        public static void Rebuild()
+        [MenuItem("PirateMaze/Rebuild AI Prefabs")]
+        public static void RebuildAll()
         {
-            Material trunk = MakeMaterial("PalmAiTrunk", new Color(0.55f, 0.34f, 0.16f));
-            Material crown = MakeMaterial("PalmAiCrown", new Color(0.34f, 0.72f, 0.24f));
+            Material leaf = MakeMaterial("AiLeaf", new Color(0.34f, 0.72f, 0.24f));
+            Material leafDark = MakeMaterial("AiLeafDark", new Color(0.24f, 0.55f, 0.20f));
+            Material trunk = MakeMaterial("AiTrunk", new Color(0.55f, 0.34f, 0.16f));
+            Material rock = MakeMaterial("AiRock", new Color(0.78f, 0.72f, 0.62f));
+            Material wood = MakeMaterial("AiWood", new Color(0.55f, 0.35f, 0.18f));
 
-            var root = new GameObject("PalmAI");
-
-            AddPart(root.transform, "palm_ai_trunk", trunk);
-            AddPart(root.transform, "palm_ai_crown", crown);
-
-            Fit(root, 2.7f);
-
-            string path = Prefabs + "PalmAI.prefab";
-            AssetDatabase.DeleteAsset(path);
-            PrefabUtility.SaveAsPrefabAsset(root, path);
-            Object.DestroyImmediate(root);
+            Build("PalmAI", 2.7f, Part("palm_ai_trunk", trunk), Part("palm_ai_crown", leaf));
+            Build("PalmB", 2.4f, Part("ai_palm_b_base", trunk), Part("ai_palm_b_top", leafDark));
+            Build("BushAI", 1.2f, Part("ai_bush_base", trunk), Part("ai_bush_top", leaf));
+            Build("FernAI", 1.0f, Part("ai_fern", leafDark));
+            Build("RockBigAI", 2.4f, Part("ai_rock_big", rock));
+            Build("RockSmallAI", 0.9f, Part("ai_rock_small", rock));
+            Build("ChestAI", 0.75f, Part("ai_chest", wood));
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("PirateMaze: PalmAI собран");
+            Debug.Log("PirateMaze: AI-префабы собраны");
         }
 
-        private static void AddPart(Transform parent, string modelName, Material material)
+        [MenuItem("PirateMaze/Rebuild AI Palm")]
+        public static void Rebuild()
+        {
+            Material leaf = MakeMaterial("AiLeaf", new Color(0.34f, 0.72f, 0.24f));
+            Material trunk = MakeMaterial("AiTrunk", new Color(0.55f, 0.34f, 0.16f));
+
+            Build("PalmAI", 2.7f, Part("palm_ai_trunk", trunk), Part("palm_ai_crown", leaf));
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+
+        private static Tuple<string, Material> Part(string modelName, Material material)
+        {
+            return Tuple.Create(modelName, material);
+        }
+
+        private static void Build(string prefabName, float height, params Tuple<string, Material>[] parts)
+        {
+            var root = new GameObject(prefabName);
+
+            foreach (var part in parts)
+            {
+                if (!AddPart(root.transform, part.Item1, part.Item2))
+                {
+                    Debug.LogWarning("PirateMaze: не собрал " + prefabName + ", нет " + part.Item1);
+                    UnityEngine.Object.DestroyImmediate(root);
+                    return;
+                }
+            }
+
+            Fit(root, height);
+
+            string path = Prefabs + prefabName + ".prefab";
+            AssetDatabase.DeleteAsset(path);
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+
+        private static bool AddPart(Transform parent, string modelName, Material material)
         {
             string path = Models + modelName + ".obj";
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
 
-            if (model == null)
-            {
-                Debug.LogWarning("PirateMaze: нет модели " + modelName);
-                return;
-            }
+            if (model == null) return false;
 
-            GameObject instance = Object.Instantiate(model);
+            GameObject instance = UnityEngine.Object.Instantiate(model);
             instance.name = modelName;
             instance.transform.SetParent(parent, false);
 
@@ -55,6 +91,8 @@ namespace PirateMaze.EditorTools
             {
                 renderer.sharedMaterial = material;
             }
+
+            return true;
         }
 
         private static Material MakeMaterial(string name, Color color)
